@@ -458,7 +458,7 @@
     if (ost && ost.etap !== 'h' && ost.etap !== 's' && ost.etap !== 'dopr') {
       h += '<div class="card"><h3>' + I('pen', 1) + 'Dopytaj</h3><textarea id="as-dop" placeholder="Doprecyzuj, odpowiedz na pytanie, dopisz wynik…" oninput="asPole(\'dop\',this.value)">' + esc(ST.dop || '') + '</textarea>' +
         miniatury('p') + narzedzia('as-dop', 'p') +
-        '<div class="as-bar" style="margin-top:10px"><button class="btn2" onclick="asPytNowe()">' + I('spark', 1) + 'Nowe pytanie</button><span style="flex:1"></span><button class="btn" onclick="asDopytaj()">Wyślij</button></div></div>';
+        '<div class="as-bar" style="margin-top:10px"><button class="btn2" onclick="asPytNowe()">' + I('spark', 1) + 'Nowe pytanie</button>' + (ost.etap === 'pyt1' ? '<button class="btn2" onclick="asPytBezOdp()">Szukaj bez odpowiedzi</button>' : '') + '<span style="flex:1"></span><button class="btn" onclick="asDopytaj()">Wyślij</button></div></div>';
     }
     return h;
   }
@@ -500,6 +500,7 @@
     Object.assign(t, { szybka: w.szybka, pytania1: w.pytania1, trafienie: w.trafienie, potrzebna_myjnia: w.potrzebna_myjnia, powod: w.powod, dzis: w.dzis, rodzaj: w.rodzaj });
     if (w.odp && (w.trafienie || w.rodzaj === 'awaria')) { t.odp = w.odp; t.etap = 'ok'; }
     else if (w.potrzebna_myjnia) t.etap = 'myjnia';
+    else if ((w.pytania1 || []).length && !w.koniec) { t.etap = 'pyt1'; return; }
     else if (!w.koniec) return dalej(t);
     else t.etap = 'ok';
   }
@@ -518,6 +519,7 @@
     wyslij('as_pytaj', { pytanie: t.q, myjnia: ST.p.myjnia || '', dopr: { id: ST.p.id, wybor: wybor, tekst: tekst } })
       .then(w => po1(t, w)).catch(e => blad(t, e)).then(() => { zapiszPyt(); pytHist(); odswiez(); });
   };
+  window.asPytBezOdp = () => { const t = ST.p.tury[ST.p.tury.length - 1]; if (t && t.etap === 'pyt1') dalej(t); };
   window.asPytMyjnia = nazwa => {
     const t = ST.p.tury[ST.p.tury.length - 1];
     if (nazwa) { ST.p.myjnia = nazwa; const ost = (LSG('as_ost_myjnie') || []).filter(n => n !== nazwa); ost.unshift(nazwa); LSS('as_ost_myjnie', ost.slice(0, 5)); }
