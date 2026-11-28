@@ -258,6 +258,18 @@
     if (a === 'as_wiedza_dodaj') return { id: 'W' + (++licznikSes) };
     if (a === 'as_pytaj') {
       const q = String(b.pytanie || ''), ip = /\bip\b|adres/i.test(q);
+      if (b.dopr) {
+        const opis = { '1': 'długość przejazdu portalu od początku do końca', '2': 'parametr długości w sterowaniu', '3': 'fizyczna długość budynku' }[b.dopr.wybor] || b.dopr.tekst || '';
+        const rozumiem = opis ? '„długość hali” jako: ' + opis : '';
+        return { id: 'PY-DEMO' + (++licznikSes), rodzaj: 'ogolne', szybka: (rozumiem ? 'Rozumiem ' + rozumiem + '. ' : '') + 'Sprawdzam w bazie i dokumentacji, chwila (demo).',
+                 rozumiem: rozumiem, potrzebna_myjnia: false, powod: '', dzis: 'SP1368 Orlen', koniec: false, koszt: 0.01, pytania1: [] };
+      }
+      if (/d[łl]ugo[śs][cć]i? hali/i.test(q)) {
+        return { id: 'PY-DEMO' + (++licznikSes), rodzaj: 'doprecyzowanie', szybka: 'Co masz na myśli, mówiąc „długość hali”?', koniec: true, koszt: 0.002, potrzebna_myjnia: false, pytania1: [],
+                 doprecyzowanie: { termin: 'długość hali', pytanie: 'Co masz na myśli, mówiąc „długość hali”?', zgadniete: '1', opcje: [
+                   { id: '1', tekst: 'długość przejazdu portalu od początku do końca' }, { id: '2', tekst: 'parametr długości w sterowaniu' }, { id: '3', tekst: 'fizyczna długość budynku' },
+                   { id: '0', tekst: 'Inaczej – napiszę' }, { id: 'p', tekst: 'Pomiń – odpowiedz, jak rozumiesz' }] } };
+      }
       return { id: 'PY-DEMO' + (++licznikSes), rodzaj: ip ? 'myjnia' : /stoi|nie dzia|błąd|blad/i.test(q) ? 'awaria' : 'ogolne',
                szybka: ip ? 'To zależy od konkretnej myjni – adresy są w jej schemacie.' : 'Sprawdzam w bazie i dokumentacji, chwila (demo).',
                potrzebna_myjnia: ip, powod: ip ? 'Adresy IP są na ostatnim arkuszu schematu tej myjni (w szafie).' : '', dzis: 'SP1368 Orlen', koniec: ip, koszt: 0.01, pytania1: [] };

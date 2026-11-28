@@ -417,8 +417,16 @@
       h += '<div class="card" id="as-t-' + i + '" style="background:var(--acc2)"><b>' + esc(t.q) + '</b>' + (t.zdjec ? ' <span class="mute">📷' + t.zdjec + '</span>' : '') + '</div>';
       if (t.szybka && !(t.odp && t.trafienie)) h += szybkaKarta(t.szybka);
       if ((t.pytania1 || []).length && !t.odp) h += t.pytania1.map(q => '<div class="as-q">' + esc(q) + '</div>').join('');
+      if (t.doprWybor) h += '<div class="as-q">Uściślenie: ' + esc(t.doprWybor) + '</div>';
       if (t.etap === 'h') h += busy('Chwila…');
       else if (t.etap === 's') h += busy('Szukam w bazie i dokumentacji… zwykle 10–15 s');
+      else if (t.etap === 'dopr' && ost) {
+        const d = t.dopr || {};
+        h += '<div class="card"><h3>' + I('spark', 1) + 'Zanim zacznę szukać</h3><div style="margin-bottom:10px">' + esc(d.pytanie || '') + '</div>' +
+          (d.opcje || []).filter(o => o.id !== '0' && o.id !== 'p').map(o => '<button class="btn" style="width:100%;justify-content:flex-start;text-align:left;margin-bottom:8px;white-space:normal" onclick="asDopr(\'' + jsq(o.id) + '\')">' + esc(o.tekst) + '</button>').join('') +
+          '<textarea id="as-dopr-txt" placeholder="Inaczej – napisz, co masz na myśli" rows="2"></textarea>' +
+          '<div class="as-bar" style="margin-top:8px"><button class="btn2" onclick="asDopr(\'0\')">Wyślij moje słowa</button><span style="flex:1"></span><button class="btn2" onclick="asDopr(\'p\')">Pomiń – odpowiedz, jak rozumiesz</button></div></div>';
+      }
       else if (t.etap === 'myjnia' && ost) {
         h += '<div class="card"><h3>' + I('pin', 1) + 'Na której myjni?</h3>' + (t.powod ? '<div class="mute" style="margin-bottom:10px">' + esc(t.powod) + '</div>' : '') +
           (t.dzis ? '<button class="btn" style="width:100%;justify-content:center;margin-bottom:8px" onclick="asPytMyjnia(\'' + jsq(t.dzis.split(' / ')[0]) + '\')">Dziś jesteś na ' + esc(t.dzis.split(' / ')[0]) + '?</button>' : '') +
@@ -447,7 +455,7 @@
       }
     });
     const ost = tury[tury.length - 1];
-    if (ost && ost.etap !== 'h' && ost.etap !== 's') {
+    if (ost && ost.etap !== 'h' && ost.etap !== 's' && ost.etap !== 'dopr') {
       h += '<div class="card"><h3>' + I('pen', 1) + 'Dopytaj</h3><textarea id="as-dop" placeholder="Doprecyzuj, odpowiedz na pytanie, dopisz wynik…" oninput="asPole(\'dop\',this.value)">' + esc(ST.dop || '') + '</textarea>' +
         miniatury('p') + narzedzia('as-dop', 'p') +
         '<div class="as-bar" style="margin-top:10px"><button class="btn2" onclick="asPytNowe()">' + I('spark', 1) + 'Nowe pytanie</button><span style="flex:1"></span><button class="btn" onclick="asDopytaj()">Wyślij</button></div></div>';
@@ -482,14 +490,33 @@
     const zd = ST.zdjP.map(z => ({ b64: z.b64, mime: z.mime }));
     const t = { q: q || '(zdjęcie)', zdjec: zd.length, etap: 'h' };
     ST.p = { id: '', tury: [t] }; ST.pyt = ''; ST.zdjP = []; zapiszPyt(); odswiez(); window.scrollTo(0, 0);
-    wyslij('as_pytaj', { pytanie: q, zdjecia: zd }).then(w => {
-      ST.p.id = w.id; ST.p.koszt = w.koszt; ST.p.myjnia = w.myjnia || '';
-      Object.assign(t, { szybka: w.szybka, pytania1: w.pytania1, trafienie: w.trafienie, potrzebna_myjnia: w.potrzebna_myjnia, powod: w.powod, dzis: w.dzis, rodzaj: w.rodzaj });
-      if (w.odp && (w.trafienie || w.rodzaj === 'awaria')) { t.odp = w.odp; t.etap = 'ok'; }
-      else if (w.potrzebna_myjnia) t.etap = 'myjnia';
-      else if (!w.koniec) return dalej(t);
-      else t.etap = 'ok';
-    }).catch(e => { blad(t, e); t.ponowStart = { q: q, zd: zd }; }).then(() => { zapiszPyt(); pytHist(); odswiez(); });
+    wyslij('as_pytaj', { pytanie: q, zdjecia: zd }).then(w => po1(t, w))
+      .catch(e => { blad(t, e); t.ponowStart = { q: q, zd: zd }; }).then(() => { zapiszPyt(); pytHist(); odswiez(); });
+  };
+  // odpowiedź etapu 1 (szybki model): karta doprecyzowania albo dalszy ciąg
+  function po1(t, w) {
+    ST.p.id = w.id; ST.p.koszt = w.koszt; ST.p.myjnia = w.myjnia || ST.p.myjnia || '';
+    if (w.doprecyzowanie) { Object.assign(t, { etap: 'dopr', dopr: w.doprecyzowanie, szybka: '', odp: null }); return; }
+    Object.assign(t, { szybka: w.szybka, pytania1: w.pytania1, trafienie: w.trafienie, potrzebna_myjnia: w.potrzebna_myjnia, powod: w.powod, dzis: w.dzis, rodzaj: w.rodzaj });
+    if (w.odp && (w.trafienie || w.rodzaj === 'awaria')) { t.odp = w.odp; t.etap = 'ok'; }
+    else if (w.potrzebna_myjnia) t.etap = 'myjnia';
+    else if (!w.koniec) return dalej(t);
+    else t.etap = 'ok';
+  }
+  // v136: odpowiedź na „Zanim zacznę szukać” – numer opcji, '0' = własne słowa, 'p' = pomiń
+  window.asDopr = (wybor, powtorka) => {
+    const t = ST.p && ST.p.tury[ST.p.tury.length - 1];
+    if (!t || (t.etap !== 'dopr' && !powtorka)) return;
+    let tekst = powtorka ? powtorka.tekst : '';
+    if (wybor === '0' && !powtorka) {
+      tekst = ((document.getElementById('as-dopr-txt') || {}).value || '').trim();
+      if (tekst.length < 2) { toast('Napisz własnymi słowami, co masz na myśli'); return; }
+    }
+    const opc = ((t.dopr || {}).opcje || []).find(o => o.id === wybor);
+    t.doprWybor = wybor === 'p' ? 'pominięte – odpowiedź na moje zrozumienie' : (wybor === '0' ? tekst : (opc ? opc.tekst : ''));
+    t.etap = 'h'; t.ponowDopr = { wybor: wybor, tekst: tekst }; zapiszPyt(); odswiez();
+    wyslij('as_pytaj', { pytanie: t.q, myjnia: ST.p.myjnia || '', dopr: { id: ST.p.id, wybor: wybor, tekst: tekst } })
+      .then(w => po1(t, w)).catch(e => blad(t, e)).then(() => { zapiszPyt(); pytHist(); odswiez(); });
   };
   window.asPytMyjnia = nazwa => {
     const t = ST.p.tury[ST.p.tury.length - 1];
@@ -510,6 +537,7 @@
   window.asPytPonow = () => {
     const t = ST.p.tury[ST.p.tury.length - 1];
     if (!ST.p.id && t.ponowStart) { ST.p = null; ST.pyt = t.ponowStart.q; ST.zdjP = []; window.asPytaj(); return; }
+    if (t.ponowDopr && !t.odp && !t.szybka) { window.asDopr(t.ponowDopr.wybor, t.ponowDopr); return; }
     dalej(t, t.ponow || {});
   };
   window.asPytZapisz = i => {
