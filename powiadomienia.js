@@ -40,7 +40,8 @@
   window.powiadomieniaKarta = function () {
     if (PW.brak || !PW.ok) return '';
     const akt = PW.lista.filter(p => p.status !== 'zrobione');
-    if (!akt.length) return '';
+    // v137: gdy wszystko odhaczone, zostaje mały przycisk – inaczej nie ma jak wpisać polecenia (np. /aktualizuj)
+    if (!akt.length) return '<div class="card pw" id="pwk" style="padding:8px 12px"><div class="ab" style="margin:0"><button class="btn2" onclick="pwWszystkie()">' + I('alert', 1) + 'Powiadomienia i polecenia</button></div></div>';
     const pyt = akt.filter(p => (p.przyciski || []).length), inne = akt.filter(p => !(p.przyciski || []).length);
     const pokaz = pyt.concat(inne).slice(0, 3);
     return '<div class="card pw" id="pwk"><h3>' + I('alert', 1) + 'Powiadomienia' + (pyt.length ? ' <span class="pill o">' + pyt.length + ' do odpowiedzi</span>' : '') + '</h3>' +
