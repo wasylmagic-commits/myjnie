@@ -229,7 +229,7 @@
   .mute{color:var(--mute);font-size:15px}
   .row .mute{font-size:14px;margin-top:1px}
   .pill.serw{cursor:pointer;font-size:12px;padding:3px 9px}.pill.serw.cud{background:rgba(255,159,10,.16);color:var(--ora,#c77700)}
-  .serwf{display:flex;gap:8px;overflow-x:auto;margin:2px 0 10px;padding-bottom:2px}.serwf:empty{display:none}.serwf .chip{flex:0 0 auto;border:0;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600;background:var(--fill);color:var(--mute)}.serwf .chip.on{background:var(--acc);color:#fff}
+  .serwf{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:2px 0 10px;padding-bottom:2px}.serwf::-webkit-scrollbar{display:none}.serwf:empty{display:none}.serwf .chip{flex:0 0 auto;border:0;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600;background:var(--fill);color:var(--mute)}.serwf .chip.on{background:var(--acc);color:#fff}
   .pill{display:inline-block;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600;white-space:nowrap;background:var(--fill);color:var(--mute)}
   .r{background:var(--redbg);color:var(--red)} .o{background:var(--orgbg);color:var(--org)} .y{background:var(--yelbg);color:var(--yel)} .ok{background:var(--grnbg);color:var(--grn)}
 
@@ -1226,7 +1226,7 @@ function wiecej() {
     '<button onclick="smsUstaw()"><div class="ch">' + I('phone') + '</div><b>SMS z WebCon</b><span>MacroDroid → zlecenia</span></button>' +
     k('wykresy', 'chart', 'Wykresy', 'szczotki, zaliczka, zadania') +
     '<button onclick="window.open(\'' + jsq(D.arkusz) + '\',\'_blank\')"><div class="ch">' + I('doc') + '</div><b>Tabela</b><span>arkusz z danymi</span></button>' +
-    '<button onclick="go(\'ustawienia\')"><div class="ch">' + I('suwaki') + '</div><b>Ustawienia</b><span>wygląd, zachowanie, moje dane' + (document.documentElement.classList.contains('lekki') ? ' · tryb lekki' : '') + ' · v138</span></button>' +
+    '<button onclick="go(\'ustawienia\')"><div class="ch">' + I('suwaki') + '</div><b>Ustawienia</b><span>wygląd, zachowanie, moje dane' + (document.documentElement.classList.contains('lekki') ? ' · tryb lekki' : '') + ' · v139</span></button>' +
     '</div>';
 }
 // 16.11.2026: pierścienie i mruganie można wyłączyć (słabszy tablet, oszczędzanie baterii)
