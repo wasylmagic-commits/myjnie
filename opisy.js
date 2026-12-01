@@ -170,20 +170,20 @@
     '.op td.st{width:16mm}.op td.ft{width:14mm;padding:.5mm;text-align:center}.op td.ft img{width:13mm;height:13mm;object-fit:cover;display:block}' +
     '.op .po{font-size:8pt;color:#333;margin-top:.5mm}';
   window.opisDruk = async function (dlaMnie) {
-    const l = ((D && D.magazyn) || []).filter(m => m.kod && m.nazwa !== 'RAZEM');
+    const l = window.mgPozycje ? mgPozycje() : ((D && D.magazyn) || []).filter(m => m.kod && m.nazwa !== 'RAZEM');   // 01.12: rosnąco po numerze (mgeksport.js)
     if (!l.length) return toast('Brak pozycji w Magazynie');
     if (dlaMnie && D && Array.isArray(D.opisy) && D.opisy.some(x => x.f && !min()[x.kod])) { toast('Wczytuję zdjęcia…'); try { await pobierzMini(); } catch (e) { /* bez miniatur */ } }
     const fot = dlaMnie && l.some(m => miniSrc(m.kod));
     const wiersze = l.map((m, i) => {
       const o = dlaMnie ? opis(m.kod) : null, src = dlaMnie ? miniSrc(m.kod) : '';
       return '<tr><td class="lp">' + (i + 1) + '</td><td class="kd">' + esc(m.kod) + '</td><td>' + esc(m.nazwa) + (o && o.o ? '<div class="po">' + esc(o.o) + '</div>' : '') + '</td>' +
-        (fot ? '<td class="ft">' + (src ? '<img src="' + src + '" alt="">' : '') + '</td>' : '') + '<td class="st"></td></tr>';
+        (fot ? '<td class="ft">' + (src ? '<img src="' + src + '" alt="">' : '') + '</td>' : '') + '<td class="st">' + (dlaMnie ? '' : esc(String(m.ilosc == null ? '' : m.ilosc).replace('.', ','))) + '</td></tr>';   // 01.12: „dla wszystkich” z ilością, „dla mnie” puste do inwentaryzacji
     }).join('');
     let d = document.getElementById('opDruk');
     if (!d) { d = document.createElement('div'); d.id = 'opDruk'; document.body.appendChild(d); }
     d.innerHTML = '<style>@media screen{#opDruk{display:none}}@media print{@page{size:A4;margin:9mm 10mm}body>*:not(#opDruk){display:none!important}body{background:#fff!important}#opDruk{display:block}}' + DRUK_CSS + '</style>' +
-      '<div class="op"><h1>Magazyn w aucie – inwentaryzacja' + (dlaMnie ? ' (moja ściąga)' : '') + '</h1><div class="pod">' + new Date().toLocaleDateString('pl-PL') + ' · ' + l.length + ' pozycji · ' + esc(LS.get('n') || '') + '</div>' +
-      '<table><thead><tr><th>Lp</th><th>Kod</th><th>Nazwa' + (dlaMnie ? ' / moja notatka' : '') + '</th>' + (fot ? '<th>Foto</th>' : '') + '<th>Stan</th></tr></thead><tbody>' + wiersze + '</tbody></table></div>';
+      '<div class="op"><h1>Magazyn w aucie – ' + (dlaMnie ? 'inwentaryzacja (moja ściąga)' : 'stan') + '</h1><div class="pod">' + new Date().toLocaleDateString('pl-PL') + ' · ' + l.length + ' pozycji · ' + esc(LS.get('n') || '') + '</div>' +
+      '<table><thead><tr><th>Lp</th><th>Kod</th><th>Nazwa' + (dlaMnie ? ' / moja notatka' : '') + '</th>' + (fot ? '<th>Foto</th>' : '') + '<th>' + (dlaMnie ? 'Stan' : 'Ilość szt.') + '</th></tr></thead><tbody>' + wiersze + '</tbody></table></div>';
     const t = document.title; document.title = 'Magazyn_' + (dlaMnie ? 'dla_mnie_' : '') + dzisIso();
     setTimeout(() => { window.print(); document.title = t; }, 80);
   };
