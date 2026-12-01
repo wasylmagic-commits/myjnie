@@ -170,7 +170,7 @@
     '.op td.st{width:16mm}.op td.ft{width:14mm;padding:.5mm;text-align:center}.op td.ft img{width:13mm;height:13mm;object-fit:cover;display:block}' +
     '.op .po{font-size:8pt;color:#333;margin-top:.5mm}';
   window.opisDruk = async function (dlaMnie) {
-    const l = window.mgPozycje ? mgPozycje() : ((D && D.magazyn) || []).filter(m => m.kod && m.nazwa !== 'RAZEM');   // 01.12: rosnąco po numerze (mgeksport.js)
+    const l = window.mgPozycje ? mgPozycje(!dlaMnie) : ((D && D.magazyn) || []).filter(m => m.kod && m.nazwa !== 'RAZEM');   // 01.12: rosnąco po numerze (mgeksport.js)
     if (!l.length) return toast('Brak pozycji w Magazynie');
     if (dlaMnie && D && Array.isArray(D.opisy) && D.opisy.some(x => x.f && !min()[x.kod])) { toast('Wczytuję zdjęcia…'); try { await pobierzMini(); } catch (e) { /* bez miniatur */ } }
     const fot = dlaMnie && l.some(m => miniSrc(m.kod));

@@ -16,8 +16,9 @@
     if (cx !== cy) return cx ? -1 : 1;
     return x.localeCompare(y, 'pl', { numeric: true, sensitivity: 'base' });
   };
-  window.mgPozycje = function () {
-    return ((typeof D !== 'undefined' && D && D.magazyn) || []).filter(m => m.kod && m.nazwa !== 'RAZEM').slice().sort(mgSortKod);
+  // bezZer = „dla wszystkich”: tylko to, co faktycznie jest w aucie (ilość > 0); w wyszukiwaniu i „dla mnie” zostaje wszystko
+  window.mgPozycje = function (bezZer) {
+    return ((typeof D !== 'undefined' && D && D.magazyn) || []).filter(m => m.kod && m.nazwa !== 'RAZEM' && (!bezZer || (liczba(m.ilosc) || 0) > 0)).slice().sort(mgSortKod);
   };
   const liczba = v => { const s = String(v == null ? '' : v).trim().replace(',', '.'); return s !== '' && isFinite(+s) ? +s : null; };
   // nagłówek A1 jak u biura: samo nazwisko (LS n = „NAZWISKO Imię”)
@@ -158,7 +159,7 @@
   // ---------- okno „Udostępnij” ----------
   const PL = {};
   window.mgEksportPliki = function () {
-    const l = mgPozycje(), nz = nazwisko() + '_' + dzis();
+    const l = mgPozycje(1), nz = nazwisko() + '_' + dzis();
     return {
       xlsx: new File([xlsx(l)], nz + '.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
       pdf: new File([pdf(strony(l))], nz + '.pdf', { type: 'application/pdf' }),
@@ -166,7 +167,7 @@
     };
   };
   window.mgEksport = function () {
-    if (!mgPozycje().length) return toast('Brak pozycji w Magazynie');
+    if (!mgPozycje(1).length) return toast('Brak pozycji na stanie');
     const a = document.getElementById('ark');
     a.innerHTML = '<div class="tlo"></div><div class="ar"><h4>' + I('send', 1) + ' Magazyn dla wszystkich</h4><div class="mute">Składam PDF i Excel…</div></div>';
     a.classList.add('on');
