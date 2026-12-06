@@ -1,4 +1,4 @@
-/* Ustawienia – ekran „Więcej → Ustawienia” (19.11.2026, v102).
+/* Ustawienia – ekran „Więcej → Ustawienia” (19.11.2026, v102; 06.12.2026 v143: przycisk „Aktualizuj system”).
  * Dwa rodzaje ustawień:
  *  1) NA URZĄDZENIE (localStorage): animacje, miganie alarmu, kolor kolumny wg stanu, tryb lekki, przesuwanie zakładek, wibracja, motyw.
  *     Telefon i tablet mogą mieć różne.
@@ -91,8 +91,68 @@
       '<div class="seg" style="margin:8px 0 0">' + START.map(s => '<button class="' + (lsv('start') === s[0] ? 'on' : '') + '" onclick="ustStart(\'' + s[0] + '\')">' + s[1] + '</button>').join('') + '</div></div>' +
       (window.pdUstaw ? '<button class="us-row" onclick="pdUstaw()"><div class="g">' + wiersz('Zasięg „Po drodze”', 'jak daleko od trasy szukać myjni z otwartymi sprawami') + '</div><span class="us-v">' + (+LS.get('pdR') >= 1 ? +LS.get('pdR') : 4) + ' km ›</span></button>' : '') +
       '</div>';
+    h += aktKarta();
     return h;
   }
+
+  // ---------- aktualizacja systemu (06.12.2026, v143) ----------
+  // Jeden przycisk zamiast „/aktualizuj” w Telegramie i w Powiadomieniach. Serwer: łatka 2026-12-06_przycisk_aktualizuj
+  // (ZzAktualizujPrzycisk.gs, akcje akt_lista / akt_instaluj w api=asystent). Tylko administrator; u innych karta znika po 1. odmowie.
+  const AKT = { stan: '', lista: [], wynik: '', blad: '' };
+  function aktPost(akcja, dane) {
+    return fetch(API + '?api=asystent', {
+      method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ k: K, akcja: akcja, v: 2 }, dane || {}))
+    }).then(r => r.text()).then(t => {
+      let j;
+      try { j = JSON.parse(t); } catch (e) { throw new Error('serwer nie odpowiedział poprawnie (przerwa / limit Google)'); }
+      if (!j.ok) throw new Error(j.blad || 'błąd serwera');
+      return j.wynik;
+    });
+  }
+  function aktKarta() {
+    if (LS.get('akt_brak') === '1') return '';
+    let h = '<div class="card"><h3>' + I('pen', 1) + 'System · aktualizacje</h3>';
+    if (AKT.stan === 'sprawdzam') h += '<div class="mute">Sprawdzam, czy są nowe łatki…</div>';
+    else if (AKT.stan === 'instaluje') h += '<div class="mute">Instaluję ' + AKT.lista.length + ' ' + (AKT.lista.length === 1 ? 'łatkę' : 'łatki') + '… to trwa do 1–2 minut, nie zamykaj aplikacji.</div>';
+    else if (AKT.stan === 'lista') {
+      h += '<div class="mute" style="margin-bottom:6px">Nowe łatki (' + AKT.lista.length + '):</div>' +
+        AKT.lista.map(x => '<div class="us-row" style="display:block"><b>' + esc(x.id) + '</b><small style="display:block;color:var(--mute)">' + esc(x.opis || '') + '</small>' +
+          (x.bledy && x.bledy.length ? '<small style="display:block;color:#ff6b6b">nie pasuje do kodu: ' + esc(x.bledy.join(' · ')) + '</small>' : '') + '</div>').join('') +
+        '<div class="seg" style="margin-top:10px"><button class="on" onclick="aktInstaluj()">Zainstaluj</button><button onclick="aktAnuluj()">Nie teraz</button></div>';
+    } else {
+      if (AKT.wynik) h += '<div style="white-space:pre-wrap;font-size:14px;margin-bottom:8px">' + esc(AKT.wynik) + '</div>';
+      if (AKT.blad) h += '<div style="white-space:pre-wrap;font-size:14px;margin-bottom:8px;color:#ff6b6b">' + esc(AKT.blad) + '</div>';
+      h += '<button class="us-row" onclick="aktSprawdz()"><div class="g">' + wiersz('Aktualizuj system', 'sprawdza folder łatek i instaluje nowe (zamiast /aktualizuj)') + '</div><span class="us-v">›</span></button>';
+    }
+    return h + '</div>';
+  }
+  window.aktSprawdz = function () {
+    if (!navigator.onLine) { toast('Brak zasięgu'); return; }
+    Object.assign(AKT, { stan: 'sprawdzam', wynik: '', blad: '', lista: [] }); render();
+    aktPost('akt_lista').then(w => {
+      AKT.lista = (w && w.lista) || [];
+      if (!AKT.lista.length) { AKT.stan = ''; AKT.wynik = 'Nie ma nowych łatek ✓'; }
+      else AKT.stan = 'lista';
+      render();
+    }).catch(e => {
+      AKT.stan = '';
+      if (/tylko administrator/i.test(e.message)) { LS.set('akt_brak', '1'); toast('Aktualizacje zatwierdza administrator'); }
+      else if (/Nieznana akcja/i.test(e.message)) AKT.blad = 'Serwer jeszcze nie zna tego przycisku. Ostatni raz po staremu: /aktualizuj (Telegram / Powiadomienia), potem przycisk już działa.';
+      else AKT.blad = 'Nie udało się: ' + e.message;
+      render();
+    });
+  };
+  window.aktAnuluj = function () { Object.assign(AKT, { stan: '', lista: [], wynik: '', blad: '' }); render(); };
+  window.aktInstaluj = function () {
+    const ids = AKT.lista.filter(x => !(x.bledy && x.bledy.length)).map(x => x.plik);
+    if (!ids.length) { AKT.stan = ''; AKT.blad = 'Żadna łatka nie pasuje do obecnego kodu – niczego nie zmieniam.'; render(); return; }
+    AKT.stan = 'instaluje'; render();
+    aktPost('akt_instaluj', { pliki: ids }).then(w => {
+      AKT.stan = ''; AKT.wynik = (w && w.tekst) || 'Gotowe.'; AKT.lista = [];
+      render(); toast(w && w.ok ? 'System zaktualizowany' : 'Aktualizacja przerwana – zobacz opis');
+    }).catch(e => { AKT.stan = ''; AKT.blad = 'Nie udało się: ' + e.message + ' (sprawdź jeszcze raz za minutę – część mogła wejść)'; render(); });
+  };
 
   window.ustPrzel = function (k) {
     const u = URZ.find(x => x.k === k); if (!u) return;
