@@ -598,11 +598,13 @@
     const lok = { id: '?', myjnia: { nazwa: myj }, odp: { podsumowanie: 'Zgłoszenie zapisane — czeka na zasięg.' }, runda: 1,
                   rozmowa: [{ rola: 'user', tekst: (ST.kody ? '[' + ST.kody + '] ' : '') + ST.objaw, zdjec: ST.zdj.length }] };
     ST.busy = true; ST.szybka = ''; odswiez();
+    // v148: przy kodzie z tabeli (bez AI) serwer zakłada sesję już w as_szybko i oddaje ją w „sesja” – as_start nie idzie (jedno zapytanie zamiast dwóch)
+    let gotowa = null;
     const szybko = umiePytac() && navigator.onLine
-      ? post('as_szybko', { myjnia: myj, objaw: ST.objaw, kody: ST.kody, zdjecia: dane.zdjecia, rid: nowyRid() })
-          .then(r => { if (r && r.pakiet) dane.pakiet = r.pakiet; ST.szybka = (r && r.szybka) || ''; odswiez(); }).catch(() => {})
+      ? post('as_szybko', { myjnia: myj, objaw: ST.objaw, kody: ST.kody, zdjecia: dane.zdjecia, trudny: dane.trudny, poziom: dane.poziom, test: dane.test, jeden: 1, rid: nowyRid() })
+          .then(r => { if (r && r.sesja && r.sesja.id) { gotowa = r.sesja; return; } if (r && r.pakiet) dane.pakiet = r.pakiet; ST.szybka = (r && r.szybka) || ''; odswiez(); }).catch(() => {})
       : Promise.resolve();
-    szybko.then(() => wyslij('as_start', dane)).then(w => {
+    szybko.then(() => gotowa || wyslij('as_start', dane)).then(w => {
       ST.s = { rozmowa: lok.rozmowa }; ST.s.id = w.id; przyjmij(w, 'as_start');
       ST.zdj = []; ST.objaw = ''; ST.kody = ''; ST.trudny = false;
     }).catch(e => {
