@@ -672,8 +672,9 @@ function load() {
       const klucz = d => JSON.stringify(Object.assign({}, d, { teraz: '', inne: (d.inne || []).filter(w => !w.auto) }));
       const bylo = D ? klucz(D) : null;
       D = j.dane; if (window.cdScal) cdScal(D); if (window.opisScal) setTimeout(opisScal, 300); document.getElementById('odsw').classList.remove('spin'); document.documentElement.classList.remove('laduje'); setUpd('stan na ' + D.teraz); if (window.pdStart) setTimeout(pdStart, 1500);
-      if (bylo === null) { ANIM = true; render(); }
-      else if (bylo !== klucz(D)) { ANIM = false; render(); }
+      // 07.12.2026: odświeżenie w tle nie wyrzuca z pola, w którym się pisze (renderTlo czeka na koniec pisania)
+      if (bylo === null) renderTlo(true);
+      else if (bylo !== klucz(D)) renderTlo(false);
     })
     .catch(e => { document.getElementById('odsw').classList.remove('spin'); document.documentElement.classList.remove('laduje'); setUpd('błąd połączenia');
       if (!D) document.getElementById('main').innerHTML = '<div class="card">' + I('alert') + ' ' + esc(e.message) + '<div class="mute">Sprawdź internet i odśwież.</div></div>'; else toast('Nie udało się odświeżyć'); });
@@ -694,7 +695,24 @@ function soczewka() {
 }
 window.addEventListener('resize', soczewka);
 function go(t) { TAB = t; Q = ''; ANIM = true; render(); window.scrollTo(0, 0); }
+// 07.12.2026: przerysowanie W TLE (świeże dane, miniatury zdjęć) zastępowało całe #main, także pole, w którym ktoś pisał:
+// klawiatura znikała, ekran skakał (dwa razy: miniatury, potem dane). Teraz tło czeka, aż pole straci fokus
+// i palec nie dotyka ekranu, potem przerysowuje i zostawia ekran w tym samym miejscu. Klik użytkownika działa jak dawniej.
+let ODLOZ = false, PALEC = false;
+function piszeTeraz() {
+  const a = document.activeElement;
+  if (!a || !a.closest || !a.closest('#main')) return false;
+  if (a.tagName === 'TEXTAREA' || a.isContentEditable) return true;
+  return a.tagName === 'INPUT' && !/^(button|checkbox|radio|file|submit|reset|range|color|date|time|month|week|datetime-local|image)$/i.test(a.type || 'text');
+}
+function renderTlo(anim) { if (piszeTeraz()) { ODLOZ = true; return; } ANIM = !!anim; render(); }
+function renderOdlozony() { if (!ODLOZ || PALEC || piszeTeraz()) return; const y = window.scrollY; ANIM = false; render(); window.scrollTo(0, y); }
+document.addEventListener('pointerdown', () => { PALEC = true; }, true);
+document.addEventListener('pointerup', () => { PALEC = false; setTimeout(renderOdlozony, 400); }, true);
+document.addEventListener('pointercancel', () => { PALEC = false; setTimeout(renderOdlozony, 400); }, true);
+document.addEventListener('focusout', () => setTimeout(renderOdlozony, 400), true);
 function render() {
+  ODLOZ = false;
   nav();
   const MOD = (window.MODULY || {})[TAB];
   if (!D && !(MOD && MOD.bezDanych)) return;
@@ -1236,7 +1254,7 @@ function wiecej() {
     '<button onclick="smsUstaw()"><div class="ch">' + I('phone') + '</div><b>SMS z WebCon</b><span>MacroDroid → zlecenia</span></button>' +
     k('wykresy', 'chart', 'Wykresy', 'szczotki, zaliczka, zadania') +
     '<button onclick="window.open(\'' + jsq(D.arkusz) + '\',\'_blank\')"><div class="ch">' + I('doc') + '</div><b>Tabela</b><span>arkusz z danymi</span></button>' +
-    '<button onclick="go(\'ustawienia\')"><div class="ch">' + I('suwaki') + '</div><b>Ustawienia</b><span>wygląd, zachowanie, moje dane' + (document.documentElement.classList.contains('lekki') ? ' · tryb lekki' : '') + ' · v145</span></button>' +
+    '<button onclick="go(\'ustawienia\')"><div class="ch">' + I('suwaki') + '</div><b>Ustawienia</b><span>wygląd, zachowanie, moje dane' + (document.documentElement.classList.contains('lekki') ? ' · tryb lekki' : '') + ' · v146</span></button>' +
     '</div>';
 }
 // 16.11.2026: pierścienie i mruganie można wyłączyć (słabszy tablet, oszczędzanie baterii)

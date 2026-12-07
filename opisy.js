@@ -46,7 +46,7 @@
     zapL();
     if (Object.keys(l).some(k => l[k].p)) wyslij();
     const brak = D.opisy.some(x => x.f && (!min()[x.kod] || String(min()[x.kod].zm) < String(x.zm)));
-    if (brak && !miniPobrane) { miniPobrane = true; pobierzMini().then(() => { if (typeof render === 'function') render(); }).catch(() => { miniPobrane = false; }); }
+    if (brak && !miniPobrane) { miniPobrane = true; pobierzMini().then(() => { if (typeof renderTlo === 'function') renderTlo(false); else if (typeof render === 'function') render(); }).catch(() => { miniPobrane = false; }); }
   };
   async function pobierzMini() {
     const w = await post({ akcja: 'mini' }), m = min();
