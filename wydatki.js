@@ -213,25 +213,30 @@
       ROZ[mies] = { pliki: r.pliki.map(plikZ), pdf: r.drukPdf ? plikZ(r.drukPdf) : null, temat: r.temat || '', tresc: r.tresc || '' };
       a.innerHTML = '<div class="tlo" onclick="arkZamknij()"></div><div class="ar"><h4>' + I('check', 1) + ' Rozliczenie gotowe</h4>' +
         '<div class="row"><div class="g">Faktur: <b>' + (r.ile || 0) + '</b> · razem <b>' + z2(r.suma) + '</b></div></div>' +
-        ROZ[mies].pliki.map(f => '<div class="row"><div class="g">' + I('doc', 1) + ' ' + esc(f.name) + '</div></div>').join('') +
+        wydRozDoWyslania(ROZ[mies]).map(f => '<div class="row"><div class="g">' + I('doc', 1) + ' ' + esc(f.name) + '</div></div>').join('') +
         ((r.brakSkanu || []).length ? '<div class="mute" style="color:var(--org)">Bez skanu: ' + esc(r.brakSkanu.join(', ')) + '</div>' : '') +
         '<div class="note" style="margin-top:10px">„Udostępnij” otwiera menu telefonu – wybierz Gmail, WhatsApp albo cokolwiek innego. Załączniki jadą razem.</div>' +
+        '<button class="btn2" style="width:100%;margin-top:10px" onclick="wydRozExcel(' + mies + ')">' + I('doc', 1) + ' Pobierz druk w Excelu</button>' +
         '<div class="ab" style="margin-top:14px"><button class="btn2" onclick="arkZamknij()">Zamknij</button>' +
         '<button class="btn" onclick="wydRozUdostepnij(' + mies + ')">' + I('send', 1) + 'Udostępnij</button></div></div>';
     } catch (e) {
       a.innerHTML = '<div class="tlo" onclick="arkZamknij()"></div><div class="ar"><h4>Rozliczenie</h4><div class="mute">' + esc(blad(e)) + '</div><div class="ab" style="margin-top:12px"><button class="btn2" onclick="arkZamknij()">Zamknij</button></div></div>';
     }
   };
+  // Chrome na Androidzie nie udostępnia xlsx (share → „Permission denied”, choć canShare mówi „tak”) – dlatego druk idzie jako PDF
+  window.wydRozDoWyslania = x => x.pdf ? [x.pdf].concat(x.pliki.slice(1)) : x.pliki;
+  window.wydRozExcel = function (mies) {
+    const x = ROZ[mies]; if (!x) return toast('Złóż rozliczenie jeszcze raz');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(x.pliki[0]); a.download = x.pliki[0].name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast('Excel zapisany w „Pobranych”');
+  };
   // musi iść z kliknięcia (Android wymaga „gestu”), dlatego osobny przycisk po złożeniu plików
   window.wydRozUdostepnij = async function (mies) {
     const x = ROZ[mies]; if (!x) return toast('Złóż rozliczenie jeszcze raz');
-    let pliki = x.pliki;
+    const pliki = wydRozDoWyslania(x);
     try {
-      if (!(navigator.canShare && navigator.canShare({ files: pliki }))) {
-        // telefon nie umie udostępnić xlsx – wtedy PDF druku + skany
-        pliki = (x.pdf ? [x.pdf] : []).concat(x.pliki.slice(1));
-        if (!(navigator.canShare && navigator.canShare({ files: pliki }))) throw new Error('Ta przeglądarka nie umie udostępniać plików – otwórz aplikację w Chrome na telefonie');
-      }
+      if (!(navigator.canShare && navigator.canShare({ files: pliki }))) throw new Error('Ta przeglądarka nie umie udostępniać plików – otwórz aplikację w Chrome na telefonie');
       await navigator.share({ files: pliki, title: x.temat, text: x.tresc });
     } catch (e) { if (e && e.name === 'AbortError') return; return toast('Błąd: ' + e.message); }
     arkZamknij();
