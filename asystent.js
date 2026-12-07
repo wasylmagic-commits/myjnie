@@ -68,7 +68,7 @@
     const x = k[0];
     if (recznie) x.proby = 0;
     if ((x.proby || 0) >= PAUZY.length + 1) { if (recznie !== false) toast('Nie udało się wysłać — spróbuj ręcznie: „Wyślij teraz”'); return; }
-    wysylam = true; ST.busy = true; odswiez();
+    wysylam = true; ST.busy = true; odswiezTlo();
     if (x.akcja === 'as_runda' && x.dane.id === '?' && ST.s && ST.s.id !== '?') x.dane.id = ST.s.id;   // runda czekała na start
     if (!x.dane.rid) x.dane.rid = nowyRid();
     let dalej = 0;
@@ -83,7 +83,7 @@
       const p = l[0] ? l[0].proby : 0;
       if (p <= PAUZY.length) dalej = PAUZY[p - 1];
       else toast('Nie udało się wysłać po ' + p + ' próbach — „Wyślij teraz”, gdy będzie zasięg');
-    }).then(() => { wysylam = false; ST.busy = false; odswiez(); if (dalej && kolejka().length && navigator.onLine) planuj(dalej); });
+    }).then(() => { wysylam = false; ST.busy = false; odswiezTlo(); if (dalej && kolejka().length && navigator.onLine) planuj(dalej); });
   }
   window.addEventListener('online', () => planuj(1500));
 
@@ -225,6 +225,8 @@
   window.asPrzebieg = () => { ST.przebieg = !ST.przebieg; odswiez(); };
   window.asPlanWsz = () => { ST.planWsz = !ST.planWsz; odswiez(); };
 
+  // 07.12.2026: odświeżenie z tła (lista sesji, kolejka) – gdy ktoś pisze w polu, czeka (index.html: piszeTeraz / ODLOZ)
+  function odswiezTlo() { if (typeof piszeTeraz === 'function' && piszeTeraz()) { ODLOZ = true; return; } odswiez(); }
   function odswiez() { if (TAB === 'asystent' || TAB === 'pytanie') { const m = document.getElementById('main'); if (m) { m.innerHTML = window.MODULY[TAB].widok(); if (window.zmocz) zmocz(m); odswiezMik(); } } }
 
   function narzedzia(pole, cel) {
@@ -311,7 +313,10 @@
       (s.id === '?' ? '<span class="as-tag op">czeka na wysłanie</span>' : '') +
       (o.podsumowanie ? '<div style="margin-top:10px;white-space:pre-line">' + esc(o.podsumowanie) + '</div>' : '') +
       (o.przyczyna ? '<div class="mute" style="margin-top:6px"><b>Przyczyna:</b> ' + esc(o.przyczyna) + '</div>' : '') +
-      ((o.pytania && o.pytania.length) ? o.pytania.map(q => '<div class="as-q">' + esc(q) + '</div>').join('') : (o.pytanie ? '<div class="as-q">' + esc(o.pytanie) + '</div>' : '')) +
+      // 07.12.2026: pytanie z gotowymi odpowiedziami (model / program) → przyciski zamiast „odpisz numerem”
+      ((o.wybor && o.wybor.length && s.status !== 'zamknieta') ? '<div class="as-q">' + esc(String((o.pytania || [o.pytanie || ''])[0] || '').split('\n')[0].replace(/\s*Odpisz numerem:?\s*$/i, '')) + '</div>' +
+        '<div style="margin-top:10px">' + o.wybor.map(w => '<button class="btn" style="width:100%;justify-content:flex-start;text-align:left;margin-bottom:8px;white-space:normal" onclick="asWybor(\'' + jsq(w.id) + '\')"' + (ST.busy ? ' disabled' : '') + '>' + esc(w.tekst) + '</button>').join('') + '</div>' :
+      (o.pytania && o.pytania.length) ? o.pytania.map(q => '<div class="as-q">' + esc(q) + '</div>').join('') : (o.pytanie ? '<div class="as-q">' + esc(o.pytanie) + '</div>' : '')) +
       (o.bramka && o.bramka.brak && s.status !== 'zamknieta' ? '<div class="note" style="margin-top:10px"><b>Do zamknięcia brakuje:</b> ' + esc(o.bramka.brak) + '</div>' : '') + '</div>';
     if (o.ostrzezenie) h += '<div class="as-warn">' + I('alert', 1) + '<span>' + esc(o.ostrzezenie) + '</span></div>';
     if (o.prosba_o_zdjecie) h += '<div class="card"><div class="row" style="padding:0"><div class="g">' + I('camera', 1) + ' <b>Zdjęcie:</b> ' + esc(o.prosba_o_zdjecie) + '</div></div></div>';
@@ -566,7 +571,7 @@
   window.asKrok = (id, stan) => { ST.wyniki[id] = ST.wyniki[id] === stan ? undefined : stan; if (!ST.wyniki[id]) delete ST.wyniki[id]; odswiez(); };
   window.asSesje = () => {
     ST.laduje = true; ST.ladBlad = false;
-    post('as_sesje', {}).then(l => { ST.sesje = l || []; }).catch(() => { ST.ladBlad = true; }).then(() => { ST.laduje = false; odswiez(); });
+    post('as_sesje', {}).then(l => { ST.sesje = l || []; }).catch(() => { ST.ladBlad = true; }).then(() => { ST.laduje = false; odswiezTlo(); });
   };
   window.asOstatnioX = () => { ST.ostatnio = null; odswiez(); };
   window.asKolejka = () => oprozniaj(true);
@@ -623,6 +628,7 @@
       .then(() => { ST.busy = false; odswiez(); window.scrollTo(0, 0); });
   }
   window.asWyslij = () => runda();
+  window.asWybor = id => { if (ST.busy) return; ST.tekst = String(id); runda(); };
   // jeden tap: „Pomogło” = zamknięcie jako naprawione (przyczyna = ustalona albo najmocniejsza hipoteza); szkic i tak idzie do przeglądu
   window.asPomoglo = () => {
     const s = ST.s, o = s.odp || {};
