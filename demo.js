@@ -395,13 +395,16 @@
   window.fetch = function (url, init) {
     const u = String(url && url.url ? url.url : url);
     if (u.indexOf('/macros/s/DEMO/exec') < 0) return fetchOryg(url, init);
-    const q = new URL(u).searchParams, api = q.get('api'), p = {};
+    const q = new URL(u).searchParams, p = {};
+    let api = q.get('api');
     q.forEach((v, k) => { p[k] = v; });
     let body = {};
     try { body = init && init.body ? JSON.parse(init.body) : {}; } catch (e) { body = {}; }
+    const przezPost = api === 'w' && body.par;
+    if (przezPost) { Object.assign(p, body.par); api = p.api; body = {}; }
     let tekst;
     if (api === 'sms') tekst = p.test ? 'DEMO: rozpoznano zlecenie SZL/2026/11/00235 · WLOSCIANSKA 6, POZNAN · Praca na sucho pompy glebinowej (nic nie zapisano)' : 'ok (demo)';
-    else tekst = JSON.stringify(trasa(api, p, body));
+    else tekst = JSON.stringify(Object.assign(przezPost ? { post: 1 } : {}, trasa(api, p, body)));
     const opoz = api === 'asystent' ? 1400 : /popraw|dokument|notatnik$|notatkaMyjni|notatkaDzis/.test(api) ? 1100 : 250;
     return new Promise(res => setTimeout(() => res(new Response(tekst, { status: 200, headers: { 'Content-Type': 'application/json' } })), opoz));
   };

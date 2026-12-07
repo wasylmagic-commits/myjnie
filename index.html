@@ -532,10 +532,19 @@ const LS = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e)
 const K = LS.get('k'), API = LS.get('u');
 // imię do powitania: ostatni wyraz z #n=NAZWISKO IMIĘ (np. „KOWALSKI ANTON” → Anton); bez #n zostaje Wasyl
 function imieSerw() { const n = (LS.get('n') || '').trim().split(/\s+/).pop(); return n ? n.charAt(0).toUpperCase() + n.slice(1).toLowerCase() : 'Wasyl'; }
-// zapytanie do Apps Script (GET, bez preflight CORS)
+// zapytanie do Apps Script: POST text/plain (bez preflight CORS) – klucz idzie w treści, nie w adresie (07.12.2026, ZzApiPost.gs).
+// Serwer jeszcze bez łatki odpowiada bez znacznika post → wtedy po staremu (GET) do końca tej sesji.
+let API_GET = false;
+function apiWyslij(q) {
+  const get = () => fetch(API + '?' + q.toString(), { redirect: 'follow' }).then(r => r.json());
+  if (API_GET) return get();
+  const par = Object.fromEntries(q), k = par.k; delete par.k;
+  return fetch(API + '?api=w', { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k, par }) })
+    .then(r => r.json()).then(j => { if (j && j.post) return j; API_GET = true; return get(); });
+}
 function api(akcja, par) {
   const q = new URLSearchParams(Object.assign({ api: akcja, k: K }, par || {}));
-  return fetch(API + '?' + q.toString(), { redirect: 'follow' }).then(r => r.json()).then(j => { if (!j.ok) throw new Error(j.blad || 'błąd serwera'); return j; }, e => apiDiagnoza(e));
+  return apiWyslij(q).then(j => { if (!j.ok) throw new Error(j.blad || 'błąd serwera'); return j; }, e => apiDiagnoza(e));
 }
 // 25.11.2026: „Failed to fetch” nic nie mówi. Sonda no-cors: gdy serwer Google odpowiada (choć nie JSON-em) – to nie internet, tylko wygasła
 // autoryzacja skryptu (Wasyl: otworzyć adres /exec w przeglądarce → Review permissions) albo uszkodzone wdrożenie.
@@ -1227,7 +1236,7 @@ function wiecej() {
     '<button onclick="smsUstaw()"><div class="ch">' + I('phone') + '</div><b>SMS z WebCon</b><span>MacroDroid → zlecenia</span></button>' +
     k('wykresy', 'chart', 'Wykresy', 'szczotki, zaliczka, zadania') +
     '<button onclick="window.open(\'' + jsq(D.arkusz) + '\',\'_blank\')"><div class="ch">' + I('doc') + '</div><b>Tabela</b><span>arkusz z danymi</span></button>' +
-    '<button onclick="go(\'ustawienia\')"><div class="ch">' + I('suwaki') + '</div><b>Ustawienia</b><span>wygląd, zachowanie, moje dane' + (document.documentElement.classList.contains('lekki') ? ' · tryb lekki' : '') + ' · v144</span></button>' +
+    '<button onclick="go(\'ustawienia\')"><div class="ch">' + I('suwaki') + '</div><b>Ustawienia</b><span>wygląd, zachowanie, moje dane' + (document.documentElement.classList.contains('lekki') ? ' · tryb lekki' : '') + ' · v145</span></button>' +
     '</div>';
 }
 // 16.11.2026: pierścienie i mruganie można wyłączyć (słabszy tablet, oszczędzanie baterii)
