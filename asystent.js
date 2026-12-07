@@ -309,7 +309,7 @@
       (o.pewnosc != null ? '<div style="text-align:right"><b style="font-size:20px;color:var(' + (o.pewnosc >= 70 ? '--grn' : o.pewnosc >= 40 ? '--org' : '--red') + ')">' + o.pewnosc + '%</b><div class="mute">pewność</div></div>' : '') + '</div>' +
       (s.powrot ? '<span class="as-tag op">możliwy powrót usterki</span>' : '') + (o.faza ? '<span class="as-tag">' + esc(({ dane: 'zbieram dane', plan: 'plan', petla: 'sprawdzamy', bramka: 'dlaczego się zepsuło?', weryfikacja: 'weryfikacja', zamkniecie: 'do zamknięcia' })[o.faza] || o.faza) + '</span>' : '') +
       (s.id === '?' ? '<span class="as-tag op">czeka na wysłanie</span>' : '') +
-      (o.podsumowanie ? '<div style="margin-top:10px">' + esc(o.podsumowanie) + '</div>' : '') +
+      (o.podsumowanie ? '<div style="margin-top:10px;white-space:pre-line">' + esc(o.podsumowanie) + '</div>' : '') +
       (o.przyczyna ? '<div class="mute" style="margin-top:6px"><b>Przyczyna:</b> ' + esc(o.przyczyna) + '</div>' : '') +
       ((o.pytania && o.pytania.length) ? o.pytania.map(q => '<div class="as-q">' + esc(q) + '</div>').join('') : (o.pytanie ? '<div class="as-q">' + esc(o.pytanie) + '</div>' : '')) +
       (o.bramka && o.bramka.brak && s.status !== 'zamknieta' ? '<div class="note" style="margin-top:10px"><b>Do zamknięcia brakuje:</b> ' + esc(o.bramka.brak) + '</div>' : '') + '</div>';
