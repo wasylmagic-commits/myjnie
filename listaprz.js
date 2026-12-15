@@ -194,6 +194,6 @@
       (o ? 'Ostatnio ' + plD(o.d) + ' · zapisano ' + o.n + ' (' + (o.z === 'foto' ? 'zrzut' : 'Excel') + ')' : 'Terminy przeglądów od biura: plik Excel albo zrzut ekranu moich wierszy.') +
       ' Plik z Outlooka: „Udostępnij → Serwis myjni”.</div>' +
       '<div class="ab" style="margin-top:10px"><button class="btn2" style="flex:1" onclick="lpWybierz(0)">' + I('doc', 1) + ' Plik Excel</button>' +
-      '<button class="btn2" style="flex:1" onclick="lpWybierz(1)">' + I('cam', 1) + ' Zrzut ekranu</button></div></div>';
+      '<button class="btn2" style="flex:1" onclick="lpWybierz(1)">' + I('camera', 1) + ' Zrzut ekranu</button></div></div>';
   };
 })();

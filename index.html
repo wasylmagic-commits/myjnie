@@ -274,6 +274,11 @@
   #det .top{gap:8px}
 
 
+  /* 15.12.2026: odstęp między przyciskami w rzędzie poza arkuszem (Lista z biura) + nagłówek myjni: Diagnoza pełna, Jedź z obrysem */
+  .card .ab{display:flex;gap:10px}
+  #det header .btn2{background:transparent;color:var(--acc);box-shadow:none;border:1.5px solid var(--acc);font-weight:700}
+  #det header .btn2.dg{background:var(--acc);color:#fff;border-color:var(--acc);box-shadow:0 4px 12px color-mix(in srgb,var(--acc) 35%,transparent)}
+
   /* ---------- tablet poziomo (Galaxy Tab): lista po lewej, szczegóły po prawej; telefon bez zmian ---------- */
   @media (min-width:1000px) and (orientation:landscape){
     :root{--lw:min(44vw,560px)}
@@ -1065,7 +1070,7 @@ function pokazMyjnie(nazwa, bezAnim) {
   zd.sort((a, b) => b.d.localeCompare(a.d));
   const maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([w.nazwa.replace(/SP\s*/, ''), w.adres, w.miasto].filter(Boolean).join(' '));
   let h = '<header><div class="top"><button class="ib" onclick="zamknijDet()">' + I('back') + '</button><h1>' + esc(skrot(w.nazwa)) + '<small>' + esc(window.dosjeNaglowek ? dosjeNaglowek(w) : [w.miasto, w.adres].filter(Boolean).join(', ')) + '</small></h1>' +
-          (window.asNowaDla ? '<button class="btn2" onclick="asNowaDla(\'' + jsq(w.nazwa) + '\')">' + I('spark', 1) + 'Diagnoza</button>' : '') +
+          (window.asNowaDla ? '<button class="btn2 dg" onclick="asNowaDla(\'' + jsq(w.nazwa) + '\')">' + I('spark', 1) + 'Diagnoza</button>' : '') +
           '<button class="btn2" onclick="przedWyjazdem(\'' + jsq(w.nazwa) + '\')">' + I('route', 1) + 'Jedź</button></div></header><main>' +
           (window.rapNowy ? '<div style="display:flex;gap:10px;margin-bottom:14px"><button class="btn" style="flex:1" onclick="rapNowy(\'' + jsq(w.nazwa) + '\')">' + I('doc', 1) + 'Raport</button>' +
             (window.przNowy && w.termin !== undefined ? '<button class="btn" style="flex:1" onclick="przNowy(\'' + jsq(w.nazwa) + '\')">' + I('shield', 1) + 'Przegląd</button>' : '') + '</div>' : '');
