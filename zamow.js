@@ -38,7 +38,10 @@
     LS.set('zam', JSON.stringify(ST));
   }
   const imie = () => ST.imie || 'Andrzej';
-  const podpis = () => ST.podpis || 'Wasyl Tomczakowski';
+  // bez własnego podpisu: nazwisko z linku aplikacji (#n=NAZWISKO IMIĘ → „Imię Nazwisko”), dopiero potem Wasyl (jego link może nie mieć nazwiska)
+  const duza = w => w.split('-').map(x => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase()).join('-');
+  const zLinku = () => { const n = (LS.get('n') || '').trim().split(/\s+/).filter(Boolean); return n.length > 1 ? [n[n.length - 1]].concat(n.slice(0, -1)).map(duza).join(' ') : ''; };
+  const podpis = () => ST.podpis || zLinku() || 'Wasyl Tomczakowski';
 
   const wiek = d => d ? Math.round((new Date(dzisIso()) - new Date(d)) / 864e5) : 0;
   const zalegle = z => wiek(z.d) > DNI_CZEKANIA && z.dost < z.ilosc;
