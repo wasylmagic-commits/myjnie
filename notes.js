@@ -92,11 +92,18 @@
   function wstaw(p, v) { const k = p.split('.'), o = k.pop(); k.reduce((x, q) => x[q], S.z)[o] = v; }
   const pole = p => document.querySelector('[data-p="' + p + '"]');
   function wpisz(p, v) { wstaw(p, v); const e = pole(p); if (e) { e.value = v; e.closest('.ns-t') && e.closest('.ns-t').classList.toggle('ma', !!v); } }
+  // × w wypełnionym polu: czyści tylko to pole (w miejscu „teraz”, zasłania też zegar Firefoksa)
+  const maTxt = v => !!v && !/^\d{1,2}\/$/.test(v);   // samo „12/” w numerze zlecenia = puste
+  const krzyzyk = p => '<button class="ns-x" type="button" aria-label="Wyczyść pole" onclick="nsCzysc(\'' + p + '\')">×</button>';
+  window.nsCzysc = p => { const e = pole(p); if (!e) return; e.value = /\.nr$/.test(p) ? +S.data.slice(5, 7) + '/' : '';
+    if (e.type === 'time') { czas(p, ''); return; }
+    if (/\.km\d?$/.test(p)) nsKm(e); else if (/\.gdzie$/.test(p)) nsGdzie(e, +p.split('.')[1]); else nsTxt(e);
+    e.focus(); };
   const fCzas = (p, l) => { const v = wez(p) || ''; return '<div><label>' + l + '</label><div class="ns-t' + (v ? ' ma' : '') + '"><input class="as-in" type="time" step="900" data-p="' + p + '" value="' + esc(v) + '" onchange="nsCzas(this)" onblur="nsCzas(this,1)">' +
-    '<button onclick="nsTeraz(\'' + p + '\')">teraz</button></div></div>'; };
+    '<button onclick="nsTeraz(\'' + p + '\')">teraz</button>' + krzyzyk(p) + '</div></div>'; };
   const fKm = (p, l) => '<div><label>' + l + ' <em data-r="' + p + '">' + roznica(p) + '</em></label><div class="ns-t' + (wez(p) ? ' ma' : '') + '"><input class="as-in" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-p="' + p + '" value="' + esc(wez(p) || '') + '" oninput="nsKm(this)">' +
-    (/^kroki/.test(p) ? '<button class="ns-e" data-e="' + p + '" onclick="nsPrzyjmij(\'' + p + '\')"' + (SZ[p] ? '' : ' hidden') + '>≈ ' + (SZ[p] || '') + '</button>' : '') + '</div></div>';
-  const fTxt = (p, l, ph) => '<div><label>' + l + '</label><input class="as-in" autocomplete="off" data-p="' + p + '" placeholder="' + esc(ph || '') + '" value="' + esc(wez(p) || '') + '" oninput="nsTxt(this)"></div>';
+    (/^kroki/.test(p) ? '<button class="ns-e" data-e="' + p + '" onclick="nsPrzyjmij(\'' + p + '\')"' + (SZ[p] ? '' : ' hidden') + '>≈ ' + (SZ[p] || '') + '</button>' : '') + krzyzyk(p) + '</div></div>';
+  const fTxt = (p, l, ph) => '<div><label>' + l + '</label><div class="ns-t' + (maTxt(wez(p)) ? ' ma' : '') + '"><input class="as-in" autocomplete="off" data-p="' + p + '" placeholder="' + esc(ph || '') + '" value="' + esc(wez(p) || '') + '" oninput="nsTxt(this)">' + krzyzyk(p) + '</div></div>';
 
   // „+13 km” przy liczniku; na czerwono, gdy mniej niż poprzednio
   // km prywatne między dwoma odczytami: z tego dnia / z wszystkich zapisanych
@@ -156,7 +163,7 @@
     const m = p.match(/^kroki\.(\d+)\.(czas|wyjazd|zl\.\d+\.do)$/), ost = S.z.kroki.length - 1, byl = m && +m[1] === ost ? koniecK(S.z.kroki[ost]) : null;
     wpisz(p, v);
     if (m && m[2] === 'czas') { const k = S.z.kroki[+m[1]]; if (k.t === 'praca' && (!k.zl[0].od || k.zl[0].od === st)) wpisz('kroki.' + m[1] + '.zl.0.od', v); }
-    if (byl !== null) { const n = koniecK(S.z.kroki[ost]); if (n && (!S.z.powrot.wyjazd || S.z.powrot.wyjazd === byl)) wpisz('powrot.wyjazd', n); }
+    if (byl !== null) { const n = koniecK(S.z.kroki[ost]); if ((n || !v) && (!S.z.powrot.wyjazd || S.z.powrot.wyjazd === byl)) wpisz('powrot.wyjazd', n); }
     zmiana(); return true;
   }
   const DOTYK = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);   // zegar w telefonie oddaje gotową godzinę – zaokrąglam od razu; na klawiaturze dopiero po wyjściu z pola
@@ -181,7 +188,7 @@
     }).catch(() => {});
   }
   window.nsKm = e => { const v = e.value.replace(/\D/g, ''); if (v !== e.value) e.value = v; wstaw(e.dataset.p, v); if (e.dataset.p === 'dom.km') S.z.domAuto = 0; const m = e.dataset.p.match(/^kroki\.(\d+)/); if (m) delete S.z.kroki[+m[1]].kmS; if (/^pryw/.test(e.dataset.p)) prPole(+e.dataset.p.split('.')[1]); e.closest('.ns-t').classList.toggle('ma', !!v); zmiana(); odswKm(); };
-  window.nsTxt = e => { wstaw(e.dataset.p, e.value); zmiana(); };
+  window.nsTxt = e => { wstaw(e.dataset.p, e.value); e.closest('.ns-t').classList.toggle('ma', maTxt(e.value)); zmiana(); };
 
   /* ---------- miejsce: podpowiedzi z Myjni i czekających zleceń ---------- */
   const numer = w => (String(w.klucz || '').match(/^\d{3,4}$/) || [])[0] || '';
@@ -209,7 +216,7 @@
     e.innerHTML = sugPil(i);
   }
   const sugPil = i => PODP.map((m, j) => '<button class="pill" onpointerdown="event.preventDefault()" onclick="nsWybierz(' + i + ',' + j + ')">' + esc(m.gdzie) + (m.nr ? ' <b>' + esc(m.nr) + '</b>' : '') + '</button>').join('');
-  window.nsGdzie = (e, i, fokus) => { const k = S.z.kroki[i]; if (!fokus) { k.gdzie = e.value; k.stacja = k.miejsce = ''; zmiana(); clearTimeout(S.kmT); S.kmT = setTimeout(odswKm, 700); } sugRys(i, fokus && k.stacja ? '' : e.value); };
+  window.nsGdzie = (e, i, fokus) => { const k = S.z.kroki[i]; if (!fokus) { k.gdzie = e.value; e.closest('.ns-t').classList.toggle('ma', !!e.value); k.stacja = k.miejsce = ''; zmiana(); clearTimeout(S.kmT); S.kmT = setTimeout(odswKm, 700); } sugRys(i, fokus && k.stacja ? '' : e.value); };
   window.nsWybierz = (i, j) => { const m = PODP[j], k = S.z.kroki[i]; if (!m) return;
     Object.assign(k, { gdzie: m.gdzie, stacja: m.stacja, miejsce: m.miejsce });
     if (m.nr && !nrOk(k.zl[0].nr)) { k.zl[0].nr = m.nr; k.zl[0].typ = m.typ; k.zl[0].bez = 0; }
@@ -254,7 +261,7 @@
       '<div class="nt-2">' + fCzas(b + '.czas', 'Przyjazd') + fCzas(b + '.wyjazd', 'Wyjazd') + '</div>' +
       '<div class="nt-2">' + fKm(b + '.km', 'Licznik') + fTxt(b + '.opis', 'Co tam', 'np. śruby') + '</div></div>';
     return '<div class="card ns-k" id="nsK' + i + '"><div class="ns-h"><b>' + (i + 1) + '. Praca</b>' + kosz + '</div>' +
-      '<label>Dokąd (SP, miasto, nazwa)</label><input class="as-in" autocomplete="off" data-p="' + b + '.gdzie" value="' + esc(k.gdzie || '') + '" placeholder="1467 albo Kościan" onfocus="nsGdzie(this,' + i + ',1)" oninput="nsGdzie(this,' + i + ')">' +
+      '<label>Dokąd (SP, miasto, nazwa)</label><div class="ns-t' + (k.gdzie ? ' ma' : '') + '"><input class="as-in" autocomplete="off" data-p="' + b + '.gdzie" value="' + esc(k.gdzie || '') + '" placeholder="1467 albo Kościan" onfocus="nsGdzie(this,' + i + ',1)" oninput="nsGdzie(this,' + i + ')">' + krzyzyk(b + '.gdzie') + '</div>' +
       '<div class="ns-f ns-s" id="nsS' + i + '"></div>' +
       '<div class="nt-2">' + fCzas(b + '.czas', 'Przyjazd') + fKm(b + '.km', 'Licznik') + '</div>' +
       k.zl.map((r, j) => zlecenie(k, i, r, j)).join('') +
@@ -270,7 +277,18 @@
   const rodzaje = k => { const m = window.miejscaMoje ? miejscaMoje().map(x => x.n) : [], w = RODZ.slice(0, 4).filter(r => !m.some(x => pl(x) === pl(r))); return m.concat(w, k.rodz && m.concat(w).indexOf(k.rodz) < 0 && k.rodz !== 'Inne' ? [k.rodz] : [], ['Inne']); };
   const stan = () => S.wysyla ? 'zapisuję…' : S.z.wys ? 'zapisany w systemie' : pusty(S.z) ? 'pusty' : 'szkic w telefonie';
   const przycisk = () => (S.wysyla ? 'Zapisuję…' : I('check', 1) + (S.mimo ? 'Mimo to zapisz' : S.z.wys ? 'Zapisany' : 'Zapisz dzień'));
-  function stopka() { const s = document.getElementById('nsStan'), b = document.getElementById('nsZap'); if (s) s.textContent = stan(); if (b) { b.innerHTML = przycisk(); b.disabled = S.wysyla || !!S.z.wys || pusty(S.z); } }
+  function stopka() { const s = document.getElementById('nsStan'), b = document.getElementById('nsZap'); if (s) s.textContent = stan(); if (b) { b.innerHTML = przycisk(); b.disabled = S.wysyla || !!S.z.wys || pusty(S.z); } const u = document.getElementById('nsKosz'); if (u) { u.style.display = jestSzkic() ? '' : 'none'; u.innerHTML = koszTxt(); } }
+  // szkic dnia można wyrzucić; dzień już zapisany w systemie wraca wtedy do zapisanej wersji
+  const naSrv = () => (srv().dni || []).some(z => z.data === S.data);
+  const jestSzkic = () => !S.wysyla && !S.z.wys && !pusty(S.z);
+  const koszTxt = () => I('trash', 1) + (naSrv() ? 'Odrzuć zmiany' : 'Usuń szkic dnia');
+  window.nsSzkicUsun = () => {
+    if (!jestSzkic()) return;
+    const data = S.data, z = S.z, zapis = f => { const m = szkice(); f(m); LS.set('notesDni', JSON.stringify(m)); if (S.data === data) { wczytaj(data); if (TAB === 'notes') rys(1); } };
+    const t = naSrv() ? 'Wróciła zapisana wersja dnia' : 'Szkic usunięty';
+    zapis(m => { delete m[data]; });
+    toastAkcja(t, 'Cofnij', () => zapis(m => { m[data] = z; }));
+  };
 
   function widok() {
     if (!S.z) wczytaj(dzisIso());
@@ -288,6 +306,7 @@
       '<div class="nt-2">' + fKm('powrot.km', 'Licznik') + fTxt('uw', 'Notatka', '') + '</div></div>' +
       z.pryw.map(prywatny).join('') + (prJest() ? '<button class="btn2 ns-prd" onclick="nsPrDodaj()">' + I('plus', 1) + 'Wyjazd prywatny</button>' : '') +
       '<button class="btn ns-zap" id="nsZap" onclick="nsZapisz()"' + (S.wysyla || z.wys || pusty(z) ? ' disabled' : '') + '>' + przycisk() + '</button>' +
+      '<button class="ns-dod ns-kosz" id="nsKosz" onclick="nsSzkicUsun()"' + (jestSzkic() ? '' : ' style="display:none"') + '>' + koszTxt() + '</button>' +
       '<div class="note" style="text-align:center;margin:8px 0 18px">Zajazdy nie idą do premii, tylko do Przejazdów.</div>' +
       (window.notatnikFoto ? '<div class="card nt"><h3>' + I('cal', 1) + 'Strona z papierowego notesu</h3>' + notatnikFoto() + '</div>' : '');
   }
@@ -501,7 +520,7 @@
     '.ns-k label{display:block;font-size:13px;color:var(--mute);margin:4px 2px 4px} main .ns-k input.as-in{margin-bottom:8px;min-width:0;height:46px;box-sizing:border-box} .ns-k label em{font-style:normal;float:right;color:var(--mute)} .ns-k label em i{font-style:normal;color:var(--red);font-weight:600}' +
     '.ns-h{display:flex;align-items:center;gap:8px;min-height:34px} .ns-h b{font-size:17px;flex:1} .ns-h .ib{width:34px;height:34px;flex:none;color:var(--mute)} .ns-g svg{transform:rotate(90deg)}' +
     '.ns-t{position:relative} .ns-t input[type=time]{-webkit-appearance:none;appearance:none;background-image:none!important} @media(pointer:coarse){.ns-t input::-webkit-calendar-picker-indicator{display:none!important;-webkit-appearance:none;background:none!important}} .ns-t input::-webkit-calendar-picker-indicator{opacity:0;position:absolute;inset:0;width:100%;height:100%} main .ns-t input.as-in{position:relative;display:block}' +
-    '.ns-t button{z-index:2;position:absolute;right:5px;top:5px;height:36px;border:0;border-radius:11px;padding:0 10px;background:linear-gradient(var(--acc2),var(--acc2)),var(--solid);color:var(--acc);font:inherit;font-size:14px;font-weight:600} .ns-t.ma button{display:none} .ns-t button.ns-e{background:var(--solid);color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)} .ns-t button[hidden]{display:none} .ns-s small{color:var(--mute);align-self:center}' +
+    '.ns-t button{z-index:2;position:absolute;right:5px;top:5px;height:36px;border:0;border-radius:11px;padding:0 10px;background:linear-gradient(var(--acc2),var(--acc2)),var(--solid);color:var(--acc);font:inherit;font-size:14px;font-weight:600} .ns-t.ma button,.ns-t button.ns-x{display:none} .ns-t.ma button.ns-x{display:block;width:40px;padding:0;font-size:22px;font-weight:400;line-height:36px;background:var(--fill);background:linear-gradient(var(--fill),var(--fill)),var(--solid);color:var(--mute)} main .ns-t.ma input.as-in{padding-right:48px} .ns-dod.ns-kosz{margin:6px auto 0;color:var(--red)} .ns-t button.ns-e{background:var(--solid);color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)} .ns-t button[hidden]{display:none} .ns-s small{color:var(--mute);align-self:center}' +
     '.ns-f{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px} .ns-f:empty{display:none} .ns-f .pill{border:0;cursor:pointer;font-size:14px;padding:9px 12px;font-family:inherit} .ns-f .pill.on{background:var(--acc);color:#fff} .ns-s .pill{background:var(--acc2);color:var(--acc)}' +
     '.ns-z+.ns-z{border-top:.5px solid var(--line);margin-top:10px;padding-top:8px} .ns-zaj{box-shadow:inset 3px 0 0 var(--mute),var(--sh)}' +
     '.ns-dod{border:0;background:none;color:var(--acc);font:inherit;font-size:15px;font-weight:600;padding:8px 0;display:flex;align-items:center;gap:5px}' +
