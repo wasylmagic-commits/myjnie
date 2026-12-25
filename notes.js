@@ -29,6 +29,13 @@
   // bot umie już zapisać dzień bez zdjęcia? (bez listy funkcji = stary bot → zostaje karta ze zdjęciem)
   window.notesJest = () => LS.get('demo') === '1' || !!(typeof D !== 'undefined' && D && Array.isArray(D.funkcje) && D.funkcje.indexOf('notatnikReczny') >= 0);
 
+  /* ---------- zajazd z godzinami w premii (wyjątek, domyślnie nie) ----------
+   * W aplikacji: k.t = 'zajazd', k.prem = 1. Do bota idzie jako praca „Inne” bez raportu (zaj = oryginał zajazdu) → w Dane wiersz „Praca”.
+   * Przy odczycie z serwera wraca do postaci zajazdu. Dopisek „(zajazd)” pilnuje, żeby bot nie pomylił nazwy z myjnią. */
+  const zajDoBota = k => k.t === 'zajazd' && k.prem ? { id: k.id, t: 'praca', gdzie: k.rodz + ' (zajazd)', stacja: '', miejsce: k.rodz + ' (zajazd)', czas: k.czas, km: k.km, kmS: k.kmS,
+    zl: [{ typ: 'inne', nr: '', od: k.czas, do: k.wyjazd, fl: [], bez: 1 }], zaj: { rodz: k.rodz, opis: k.opis || '' } } : k;
+  const zajZBota = z => Object.assign({}, z, { kroki: (z.kroki || []).map(k => k.zaj ? { id: k.id, t: 'zajazd', prem: 1, rodz: k.zaj.rodz, opis: k.zaj.opis, czas: k.czas, km: k.km, kmS: k.kmS, wyjazd: ((k.zl || [])[0] || {}).do || '' } : k) });
+
   /* ---------- dane dnia ---------- */
   const srv = () => S.srv || (S.srv = js('przejazdyCache', { dni: [], ost: null }));
   const pusty = z => !(z.kroki || []).length && !(z.pryw || []).length && !(z.dom && z.dom.czas) && !(z.powrot && (z.powrot.czas || z.powrot.km)) && !z.uw;
@@ -68,7 +75,7 @@
     return api('przejazdy', { od: od, do: doo }).then(j => {
       const w = j.wynik || {}, m = {};
       (srv().dni || []).forEach(z => { if (z.data < od || z.data > doo) m[z.data] = z; });
-      (w.dni || []).forEach(z => { m[z.data] = z; });
+      (w.dni || []).forEach(z => { m[z.data] = zajZBota(z); });
       S.srv = { dni: Object.keys(m).sort().slice(-400).map(k => m[k]), ost: w.ost || null };
       LS.set('przejazdyCache', JSON.stringify(S.srv));
     });
@@ -242,6 +249,7 @@
   window.nsDrugiUsun = (i, j) => { S.z.kroki[i].zl.splice(j, 1); zmiana(); rys(); };
   window.nsTyp = (i, j, t) => { S.z.kroki[i].zl[j].typ = t; zmiana(); rys(); };
   window.nsFl = (i, j, f) => { const r = S.z.kroki[i].zl[j]; if (f === 'bez') r.bez = r.bez ? 0 : 1; else r.fl = r.fl.indexOf(f) >= 0 ? r.fl.filter(x => x !== f) : r.fl.concat(f); zmiana(); rys(); };
+  window.nsPrem = i => { const k = S.z.kroki[i]; if (k.prem) delete k.prem; else k.prem = 1; zmiana(); rys(); };
   window.nsRodz = (i, r) => { S.z.kroki[i].rodz = r; zmiana(); rys(); };
 
   /* ---------- ekran ---------- */
@@ -257,10 +265,11 @@
   function krok(k, i) {
     const gora = i ? '<button class="ib ns-g" aria-label="Przesuń wyżej" onclick="nsGora(' + i + ')">' + I('back') + '</button>' : '';
     const kosz = gora + '<button class="ib" aria-label="Usuń to miejsce" onclick="nsUsun(' + i + ')">' + I('trash') + '</button>', b = 'kroki.' + i;
-    if (k.t === 'zajazd') return '<div class="card ns-k ns-zaj" id="nsK' + i + '"><div class="ns-h"><b>' + (i + 1) + '. Zajazd</b><span class="pill">tylko km</span>' + kosz + '</div>' +
+    if (k.t === 'zajazd') return '<div class="card ns-k ns-zaj" id="nsK' + i + '"><div class="ns-h"><b>' + (i + 1) + '. Zajazd</b><span class="pill">' + (k.prem ? 'km i godziny' : 'tylko km') + '</span>' + kosz + '</div>' +
       '<div class="ns-f">' + rodzaje(k).map(r => pil(k.rodz === r, r, "nsRodz(" + i + ",'" + jsq(r) + "')")).join('') + '</div>' +
       '<div class="nt-2">' + fCzas(b + '.czas', 'Przyjazd') + fCzas(b + '.wyjazd', 'Wyjazd') + '</div>' +
-      '<div class="nt-2">' + fKm(b + '.km', 'Licznik') + fTxt(b + '.opis', 'Co tam', 'np. śruby') + '</div></div>';
+      '<div class="nt-2">' + fKm(b + '.km', 'Licznik') + fTxt(b + '.opis', 'Co tam', 'np. śruby') + '</div>' +
+      '<button class="ns-m' + (k.prem ? ' on' : '') + '" aria-pressed="' + !!k.prem + '" onclick="nsPrem(' + i + ')">' + (k.prem ? '✓ godziny liczą się do premii' : 'licz też godziny do premii') + '</button></div>';
     return '<div class="card ns-k" id="nsK' + i + '"><div class="ns-h"><b>' + (i + 1) + '. Praca</b>' + kosz + '</div>' +
       '<label>Dokąd (SP, miasto, nazwa)</label><div class="ns-t' + (k.gdzie ? ' ma' : '') + '"><input class="as-in" autocomplete="off" data-p="' + b + '.gdzie" value="' + esc(k.gdzie || '') + '" placeholder="1467 albo Kościan" onfocus="nsGdzie(this,' + i + ',1)" oninput="nsGdzie(this,' + i + ')">' + krzyzyk(b + '.gdzie') + '</div>' +
       '<div class="ns-f ns-s" id="nsS' + i + '"></div>' +
@@ -308,7 +317,7 @@
       z.pryw.map(prywatny).join('') + (prJest() ? '<button class="btn2 ns-prd" onclick="nsPrDodaj()">' + I('plus', 1) + 'Wyjazd prywatny</button>' : '') +
       '<button class="btn ns-zap" id="nsZap" onclick="nsZapisz()"' + (S.wysyla || z.wys || pusty(z) ? ' disabled' : '') + '>' + przycisk() + '</button>' +
       '<button class="ns-dod ns-kosz" id="nsKosz" onclick="nsSzkicUsun()"' + (jestSzkic() ? '' : ' style="display:none"') + '>' + koszTxt() + '</button>' +
-      '<div class="note" style="text-align:center;margin:8px 0 18px">Zajazd: kilometry liczą się do premii, godziny nie. Poza premią są tylko wyjazdy prywatne.</div>' +
+      '<div class="note" style="text-align:center;margin:8px 0 18px">Zajazd: kilometry liczą się do premii, godziny tylko po zaznaczeniu. Poza premią są tylko wyjazdy prywatne.</div>' +
       (window.notatnikFoto ? '<div class="card nt"><h3>' + I('cal', 1) + 'Strona z papierowego notesu</h3>' + notatnikFoto() + '</div>' : '');
   }
 
@@ -317,10 +326,10 @@
     const b = [], pr = z.kroki.filter(k => k.t === 'praca');
     if (!z.kroki.length && !z.pryw.length) b.push('Dodaj pracę albo zajazd');
     z.pryw.forEach(q => { if (kmN(q.km0) == null || kmN(q.km1) == null) b.push('Wyjazd prywatny: wpisz licznik przed i po'); else if (!prKm(q)) b.push('Wyjazd prywatny: licznik po musi być większy niż przed'); });
-    if (pr.length && !z.dom.czas) b.push('Wpisz godzinę wyjazdu z domu');
+    if ((pr.length || z.kroki.some(k => k.prem)) && !z.dom.czas) b.push('Wpisz godzinę wyjazdu z domu');
     z.kroki.forEach((k, i) => {
       const n = (i + 1) + '. ';
-      if (k.t === 'zajazd') { if (!k.rodz) b.push(n + 'wybierz, co to za zajazd'); return; }
+      if (k.t === 'zajazd') { if (!k.rodz) b.push(n + 'wybierz, co to za zajazd'); else if (k.prem && (mn(k.czas) == null || mn(k.wyjazd) == null)) b.push(n + 'godziny do premii: wpisz przyjazd i wyjazd'); else if (k.prem && mn(k.wyjazd) < mn(k.czas)) b.push(n + 'wyjazd jest przed przyjazdem'); return; }
       if (!String(k.gdzie || '').trim()) b.push(n + 'wpisz, dokąd');
       k.zl.forEach(r => {
         if (r.typ === 'serwis' && !r.bez && !nrOk(r.nr)) b.push(n + 'wpisz numer zlecenia albo zaznacz „Bez raportu”');
@@ -358,8 +367,9 @@
     schowaj();
     const w = JSON.parse(JSON.stringify(z)), data = S.data, rid = z.rid; ['wys', 'rid', 'domAuto'].forEach(k => delete w[k]); if (!w.pryw.length) delete w.pryw; else w.pryw.forEach(q => { if (!q.l100 && spal()) q.l100 = Math.round(spal() * 100) / 100; });
     w.kroki.forEach(k => { if (k.t === 'praca') Object.assign(k, miejsceZ(k)); });
+    const doBota = Object.assign({}, w, { kroki: w.kroki.map(zajDoBota) }), wPremii = z => ((z || {}).kroki || []).some(k => k.t === 'praca' || k.prem), byloWPremii = wPremii(srv().dni.find(x => x.data === data));
     S.wysyla = true; stopka();
-    api('notatnikDzien', { rid: rid, dzien: JSON.stringify(w) }).then(j => {
+    api('notatnikDzien', { rid: rid, dzien: JSON.stringify(doBota) }).then(j => {
       const r = j.wynik || {}; S.wysyla = false;
       if (r.bledy) { stopka(); return toast(r.bledy[0]); }
       if (!r.zapisane) throw new Error('serwer nie potwierdził zapisu');
@@ -370,7 +380,7 @@
       LS.set('przejazdyCache', JSON.stringify(c));
       if (prJest()) prPobierz(1);
       if (TAB === 'notes') rys();
-      if (!w.kroki.some(k => k.t === 'praca')) r.komunikaty = (r.komunikaty || []).filter(t => /⚠️/.test(t)).concat(w.kroki.length ? '✅ Dzień zapisany. Kilometry zajazdów wejdą do premii razem z następną pracą.' : '✅ Dzień zapisany w Przejazdach.');
+      if (!wPremii(w)) r.komunikaty = (r.komunikaty || []).filter(t => /⚠️/.test(t)).concat(byloWPremii ? '⚠️ W arkuszu Dane została praca z poprzedniego zapisu tego dnia. Usuń ją tam, jeśli nie ma iść do premii.' : []).concat(w.kroki.length ? '✅ Dzień zapisany. Kilometry zajazdów wejdą do premii razem z następną pracą.' : '✅ Dzień zapisany w Przejazdach.');
       notatnikPoZapisie(dt(data), r); load();
     }).catch(e => { S.wysyla = false; stopka(); toast(/Nieznan/.test(e.message) ? MIEKKO : e.message + '. Szkic został w telefonie.'); });
   };
@@ -444,7 +454,7 @@
     (z.kroki || []).forEach(k => { const km = kmN(k.km), prz = mn(k.czas), r0 = o(km);
       if (k.t === 'praca') (k.zl || []).forEach((r, j) => { const od = mn(r.od) != null ? mn(r.od) : (j ? null : prz), d = mn(r.do);
         l.push({ co: TYP[r.typ] || 'Serwis', dokad: k.gdzie, nr: r.bez ? 'bez raportu' : nrOk(r.nr) ? r.nr : '', pl: 1, m: k.id, wy: j ? null : wy, prz: j ? null : prz, od: od, do: d, km: km, o: j ? null : r0, not: '' }); if (d != null) wy = d; });
-      else { const d = mn(k.wyjazd); l.push({ co: 'Zajazd', dokad: k.rodz || 'Inne', nr: '', pl: 0, m: k.id, wy: wy, prz: prz, od: prz, do: d, km: km, o: r0, not: k.opis || '' }); wy = d != null ? d : prz; } });
+      else { const d = mn(k.wyjazd); l.push({ co: 'Zajazd', dokad: k.rodz || 'Inne', nr: '', pl: 0, g: k.prem ? 1 : 0, m: k.id, wy: wy, prz: prz, od: prz, do: d, km: km, o: r0, not: k.opis || '' }); wy = d != null ? d : prz; } });
     const p = z.powrot || {}, km = kmN(p.km), prz = mn(p.czas);
     if (prz != null || km != null) l.push({ co: 'Powrót', dokad: 'Dom', nr: '', pl: -1, wy: mn(p.wyjazd) != null ? mn(p.wyjazd) : wy, prz: prz, km: km, o: o(km), not: '' });
     (z.pryw || []).forEach(q => l.push({ co: 'Prywatny', dokad: q.co || 'Wyjazd prywatny', nr: '', pl: 2, m: q.id, wy: mn(q.czas), prz: mn(q.powrot), od: null, do: null, km: kmN(q.km1), o: prKm(q), not: '' }));
@@ -479,17 +489,17 @@
   }
   function widokP() {
     setTimeout(dociagnij, 50);
-    const z = zakres(), l = dni(z[0], z[1]), w = [].concat(...l.map(d => d.l)), zaj = w.filter(x => x.pl === 0), kmP = suma(w.filter(x => x.pl === 2), x => x.o), sl = x => x.pl === 2 ? 0 : x.o; prPobierz();
+    const z = zakres(), l = dni(z[0], z[1]), w = [].concat(...l.map(d => d.l)), zaj = w.filter(x => x.pl === 0), zajN = zaj.filter(x => !x.g), kmP = suma(w.filter(x => x.pl === 2), x => x.o), sl = x => x.pl === 2 ? 0 : x.o; prPobierz();
     const okr = [['dzis', 'Dziś'], ['tydz', 'Tydzień'], ['mies', 'Miesiąc'], ['daty', 'Daty']];
     let h = '<div class="phead"><button class="ib" aria-label="Wróć" onclick="go(\'dzis\')">' + I('back') + '</button><div><b>Przejazdy</b><span>' + dt(z[0]) + (z[0] === z[1] ? '' : ' – ' + dt(z[1])) + '</span></div></div>' +
       '<div class="seg">' + okr.map(o => '<button class="' + (S.okres === o[0] ? 'on' : '') + '" onclick="nsOkres(\'' + o[0] + '\')">' + o[1] + '</button>').join('') + '</div>' +
       (S.okres === 'daty' ? '<div class="nt-2 ns-k"><div><label>Od</label><input class="as-in" type="date" value="' + z[0] + '" onchange="nsZakres(\'od\',this.value)"></div><div><label>Do</label><input class="as-in" type="date" value="' + z[1] + '" onchange="nsZakres(\'doo\',this.value)"></div></div>' : '');
     if (!l.length) return h + '<div class="empty">Brak przejazdów w tym okresie</div>' + prKarta();
-    h += '<div class="card"><div class="kpi ns-kpi"><div><b>' + lic(suma(w, sl)) + '</b><span>km' + (kmP ? ' służbowe' : '') + '</span></div><div><b>' + godz(suma(w.filter(x => x.pl === 1), dl)).replace(' h', '') + '</b><span>praca, h</span></div>' +
-      '<div><b>' + suma(l, obiekty) + '</b><span>obiekty</span></div><div><b>' + zaj.length + '</b><span>zajazdy' + (suma(zaj, dl) ? ' · ' + godz(suma(zaj, dl)) : '') + '</span></div>' + (kmP ? '<div><b>' + lic(kmP) + '</b><span>km prywatne</span></div>' : '') + '</div>' +
+    h += '<div class="card"><div class="kpi ns-kpi"><div><b>' + lic(suma(w, sl)) + '</b><span>km' + (kmP ? ' służbowe' : '') + '</span></div><div><b>' + godz(suma(w.filter(x => x.pl === 1 || x.g), dl)).replace(' h', '') + '</b><span>praca, h</span></div>' +
+      '<div><b>' + suma(l, obiekty) + '</b><span>obiekty</span></div><div><b>' + zaj.length + '</b><span>zajazdy' + (suma(zajN, dl) ? ' · ' + godz(suma(zajN, dl)) : '') + '</span></div>' + (kmP ? '<div><b>' + lic(kmP) + '</b><span>km prywatne</span></div>' : '') + '</div>' +
       '<button class="btn2" id="nsXl" onclick="nsExcel()">' + I('doc', 1) + 'Pobierz Excel</button></div>' + prKarta();
     return h + l.map(d => '<div class="card ns-dz"><h3' + (d.app ? ' onclick="notesOtworz(\'' + d.d + '\')"' : '') + '>' + esc(new Date(d.d + 'T12:00').toLocaleDateString('pl-PL', { weekday: 'short' }) + ' ' + d.d.slice(8) + '.' + d.d.slice(5, 7)) + (d.app ? I('edit', 1) : '') + '<span class="mute">' + [d.wy != null && d.do != null ? hm(d.wy) + '–' + hm(d.do) : '', suma(d.l, sl) ? suma(d.l, sl) + ' km' : ''].filter(Boolean).join(' · ') + '</span></h3>' +
-      d.l.map(x => '<div class="row"><span class="ns-kr' + (x.pl === 1 ? ' p' : x.pl === 0 ? ' z' : x.pl === 2 ? ' v' : '') + '"></span><div class="g"><b>' + esc(x.dokad) + '</b> <span class="mute">' + esc([x.pl === -1 || x.pl === 2 ? '' : x.co, x.nr].filter(Boolean).join(' ')) + '</span>' +
+      d.l.map(x => '<div class="row"><span class="ns-kr' + (x.pl === 1 ? ' p' : x.pl === 0 ? ' z' : x.pl === 2 ? ' v' : '') + '"></span><div class="g"><b>' + esc(x.dokad) + '</b> <span class="mute">' + esc([x.pl === -1 || x.pl === 2 ? '' : x.co, x.nr, x.g ? 'godziny w premii' : ''].filter(Boolean).join(' ')) + '</span>' +
         '<div class="mute">' + esc([x.wy != null ? 'wyjazd ' + hm(x.wy) : '', x.prz != null && x.prz !== x.od ? 'przyjazd ' + hm(x.prz) : '', x.od != null ? hm(x.od) + (x.do != null ? '–' + hm(x.do) : '') : '', x.not].filter(Boolean).join(' · ')) + '</div></div>' + (x.o != null ? '<span class="mute">' + x.o + ' km</span>' : '') + '</div>').join('') +
       (d.uw ? '<div class="note">' + esc(d.uw) + '</div>' : '') + '</div>').join('') +
       '<div class="note" style="margin-bottom:18px"><span class="ns-kr p"></span> płatne &nbsp; <span class="ns-kr z"></span> zajazd: tylko km' + (kmP ? ' &nbsp; <span class="ns-kr v"></span> prywatny' : '') + (l.some(d => !d.app) ? '<br>Dni bez ołówka są z tabeli prac: bez zajazdów i godziny powrotu, km razem z powrotem.' : '') + '</div>';
@@ -502,7 +512,7 @@
       const g = m => m == null ? '' : { t: 'n', v: m / 1440, z: 'h:mm' }, n = v => v == null ? '' : v;
       const A = [['Data', 'Co', 'Dokąd', 'Nr zlecenia', 'Płatne', 'Wyjazd', 'Przyjazd', 'Od', 'Do', 'Licznik', 'Km', 'Notatka']];
       l.forEach(d => { const dd = { t: 'n', v: Math.round(Date.UTC(+d.d.slice(0, 4), +d.d.slice(5, 7) - 1, +d.d.slice(8)) / 864e5) + 25569, z: 'dd.mm.yyyy' };
-        d.l.forEach((x, i) => A.push([dd, x.co, x.dokad, x.nr, x.pl === 1 ? 'tak' : x.pl === 0 ? 'tylko km' : x.pl === 2 ? 'prywatne' : '', g(x.wy), g(x.prz), g(x.od), g(x.do), n(x.km), n(x.o), [x.not, i ? '' : d.uw].filter(Boolean).join('; ')])); });
+        d.l.forEach((x, i) => A.push([dd, x.co, x.dokad, x.nr, x.pl === 1 ? 'tak' : x.pl === 0 ? (x.g ? 'tak' : 'tylko km') : x.pl === 2 ? 'prywatne' : '', g(x.wy), g(x.prz), g(x.od), g(x.do), n(x.km), n(x.o), [x.not, i ? '' : d.uw].filter(Boolean).join('; ')])); });
       const ws = XLSX.utils.aoa_to_sheet(A), ost = A.length, W = [].concat(...l.map(d => d.l));
       ws['!cols'] = [15, 11, 28, 12, 7, 8, 9, 7, 7, 9, 7, 30].map(w => ({ wch: w })); ws['!autofilter'] = { ref: 'A1:L' + ost };
       XLSX.utils.sheet_add_aoa(ws, [['Razem służbowe', '', '', '', '', '', '', '', '', '', { t: 'n', v: suma(W, x => x.pl === 2 ? 0 : x.o), f: 'SUM(K2:K' + ost + ')-SUMIF(E2:E' + ost + ',"prywatne",K2:K' + ost + ')' }, '']].concat(W.some(x => x.pl === 2) ? [['Razem prywatne', '', '', '', '', '', '', '', '', '', { t: 'n', v: suma(W, x => x.pl === 2 ? x.o : 0), f: 'SUMIF(E2:E' + ost + ',"prywatne",K2:K' + ost + ')' }, '']] : []), { origin: -1 });
@@ -522,7 +532,7 @@
     '.ns-k label{display:block;font-size:13px;color:var(--mute);margin:4px 2px 4px} main .ns-k input.as-in{margin-bottom:8px;min-width:0;height:46px;box-sizing:border-box} .ns-k label em{font-style:normal;float:right;color:var(--mute)} .ns-k label em i{font-style:normal;color:var(--red);font-weight:600}' +
     '.ns-h{display:flex;align-items:center;gap:8px;min-height:34px} .ns-h b{font-size:17px;flex:1} .ns-h .ib{width:34px;height:34px;flex:none;color:var(--mute)} .ns-g svg{transform:rotate(90deg)}' +
     '.ns-t{position:relative} .ns-t input[type=time]{-webkit-appearance:none;appearance:none;background-image:none!important} @media(pointer:coarse){.ns-t input::-webkit-calendar-picker-indicator{display:none!important;-webkit-appearance:none;background:none!important}} .ns-t input::-webkit-calendar-picker-indicator{opacity:0;position:absolute;inset:0;width:100%;height:100%} main .ns-t input.as-in{position:relative;display:block}' +
-    '.ns-t button{z-index:2;position:absolute;right:5px;top:5px;height:36px;border:0;border-radius:11px;padding:0 10px;background:linear-gradient(var(--acc2),var(--acc2)),var(--solid);color:var(--acc);font:inherit;font-size:14px;font-weight:600} .ns-t.ma button,.ns-t button.ns-x{display:none} .ns-t.ma button.ns-x{display:block;width:40px;padding:0;font-size:22px;font-weight:400;line-height:36px;background:var(--fill);background:linear-gradient(var(--fill),var(--fill)),var(--solid);color:var(--mute)} main .ns-t.ma input.as-in{padding-right:48px} .ns-dod.ns-kosz{margin:6px auto 0;color:var(--red)} .ns-t button.ns-e{background:var(--solid);color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)} .ns-t button[hidden]{display:none} .ns-s small{color:var(--mute);align-self:center}' +
+    '.ns-t button{z-index:2;position:absolute;right:5px;top:5px;height:36px;border:0;border-radius:11px;padding:0 10px;background:linear-gradient(var(--acc2),var(--acc2)),var(--solid);color:var(--acc);font:inherit;font-size:14px;font-weight:600} .ns-t.ma button,.ns-t button.ns-x{display:none} .ns-t.ma button.ns-x{display:block;width:40px;padding:0;font-size:22px;font-weight:400;line-height:36px;background:var(--fill);background:linear-gradient(var(--fill),var(--fill)),var(--solid);color:var(--mute)} main .ns-t.ma input.as-in{padding-right:48px} .ns-m{display:block;border:0;background:none;color:var(--mute);font:inherit;font-size:12.5px;padding:9px 2px 5px;text-decoration:underline;text-underline-offset:3px} .ns-m.on{color:var(--acc);font-weight:600;text-decoration:none} .ns-dod.ns-kosz{margin:6px auto 0;color:var(--red)} .ns-t button.ns-e{background:var(--solid);color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)} .ns-t button[hidden]{display:none} .ns-s small{color:var(--mute);align-self:center}' +
     '.ns-f{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px} .ns-f:empty{display:none} .ns-f .pill{border:0;cursor:pointer;font-size:14px;padding:9px 12px;font-family:inherit} .ns-f .pill.on{background:var(--acc);color:#fff} .ns-s .pill{background:var(--acc2);color:var(--acc)}' +
     '.ns-z+.ns-z{border-top:.5px solid var(--line);margin-top:10px;padding-top:8px} .ns-zaj{box-shadow:inset 3px 0 0 var(--mute),var(--sh)}' +
     '.ns-dod{border:0;background:none;color:var(--acc);font:inherit;font-size:15px;font-weight:600;padding:8px 0;display:flex;align-items:center;gap:5px}' +
