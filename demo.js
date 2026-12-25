@@ -355,6 +355,9 @@
       case 'odrzuc': { const x = S.prace.find(y => y.nr === p.nr); if (x) x.status = p.cofnij === '1' ? 'zlecenie' : 'anulowane'; return { ok: true, wynik: true }; }
       case 'notatnikZapisz': return { ok: true, wynik: p.tak === '1' ? { zapisane: true, komunikaty: ['Zapisano dzień pracy (demo): 2 prace, koniec dnia 14:20.'], pytania: [] } : { anulowane: true } };
       case 'bezRaportu': { const x = S.prace.find(y => y.nr === p.nr); if (!x) return { ok: false, blad: 'Nie znalazłem zlecenia' }; x.status = p.cofnij === '1' ? 'czeka_na_raport' : 'gotowe'; return { ok: true, wynik: { nr: p.nr, status: x.status } }; }
+      case 'punkt': { const n = (p.wlasne ? 'Miejsce: ' : '') + p.n; S.geo = (S.geo || []).filter(g => g.n !== n); if (!p.usun) S.geo.push({ n: n, lat: +p.lat, lng: +p.lng }); return { ok: true, wynik: { zapisano: true } }; }
+      case 'odleglosci': { const g = (S.geo || []).find(x => x.n === 'Dom') || { lat: 52.45, lng: 16.93 }, q = x => x === 'dom' ? [g.lat, g.lng] : x;   // demo: linia prosta × 1,3
+        return { ok: true, wynik: { dom: { lat: g.lat, lng: g.lng }, km: JSON.parse(p.pary || '[]').map(x => { const a = q(x[0]), b = q(x[1]); return Math.round(Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 68) * 13) / 10; }) } }; }
       case 'notatnikDzien': {   // 25.12.2026: strona Notes (notes.js)
         let P; try { P = JSON.parse(sessionStorage.getItem('demoPrzejazdy') || '{}'); } catch (e) { P = {}; }
         const z = JSON.parse(p.dzien || '{}'); P[z.data] = z; try { sessionStorage.setItem('demoPrzejazdy', JSON.stringify(P)); } catch (e) { /* pełne */ }

@@ -1,4 +1,4 @@
-/* Notes – strona dnia zamiast papierowego notesu + „Moje przejazdy” (25.12.2026, Ogony p. 150).
+/* Dziennik (dawniej Notes) – strona dnia zamiast papierowego notesu + „Moje przejazdy” (25.12.2026, Ogony p. 150).
  * MODULY.notes: wyjazd z domu → miejsca (praca / niepłatny zajazd) → powrót. Szkic zapisuje się w telefonie po każdej zmianie (LS „notesDni”),
  *   „Zapisz dzień” → api=notatnikDzien (ZzNotatnikReczny.gs): prace idą do premii jak ze zdjęcia, zajazdy tylko do arkusza „Przejazdy”.
  *   Zapisany dzień można otworzyć i poprawić – serwer zmienia te same wiersze.
@@ -93,17 +93,55 @@
   function wpisz(p, v) { wstaw(p, v); const e = pole(p); if (e) { e.value = v; e.closest('.ns-t') && e.closest('.ns-t').classList.toggle('ma', !!v); } }
   const fCzas = (p, l) => { const v = wez(p) || ''; return '<div><label>' + l + '</label><div class="ns-t' + (v ? ' ma' : '') + '"><input class="as-in" type="time" step="900" data-p="' + p + '" value="' + esc(v) + '" onchange="nsCzas(this)" onblur="nsCzas(this,1)">' +
     '<button onclick="nsTeraz(\'' + p + '\')">teraz</button></div></div>'; };
-  const fKm = (p, l) => '<div><label>' + l + ' <em data-r="' + p + '">' + roznica(p) + '</em></label><input class="as-in" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-p="' + p + '" value="' + esc(wez(p) || '') + '" oninput="nsKm(this)"></div>';
+  const fKm = (p, l) => '<div><label>' + l + ' <em data-r="' + p + '">' + roznica(p) + '</em></label><div class="ns-t' + (wez(p) ? ' ma' : '') + '"><input class="as-in" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-p="' + p + '" value="' + esc(wez(p) || '') + '" oninput="nsKm(this)">' +
+    (/^kroki/.test(p) ? '<button class="ns-e" data-e="' + p + '" onclick="nsPrzyjmij(\'' + p + '\')"' + (SZ[p] ? '' : ' hidden') + '>≈ ' + (SZ[p] || '') + '</button>' : '') + '</div></div>';
   const fTxt = (p, l, ph) => '<div><label>' + l + '</label><input class="as-in" autocomplete="off" data-p="' + p + '" placeholder="' + esc(ph || '') + '" value="' + esc(wez(p) || '') + '" oninput="nsTxt(this)"></div>';
 
   // „+13 km” przy liczniku; na czerwono, gdy mniej niż poprzednio
   const kolejne = () => ['dom.km'].concat(S.z.kroki.map((k, i) => 'kroki.' + i + '.km'), ['powrot.km']);
   function roznica(p) {
     const l = kolejne(), i = l.indexOf(p), v = kmN(wez(p)); if (i < 1 || v == null) return '';
-    for (let j = i - 1; j >= 0; j--) { const w = kmN(wez(l[j])); if (w != null) return v < w ? '<i>mniej niż ' + w + '</i>' : '+' + (v - w) + ' km'; }
+    for (let j = i - 1; j >= 0; j--) { const w = kmN(wez(l[j])); if (w != null) return v < w ? '<i>mniej niż ' + w + '</i>' : p === 'powrot.km' && SZ[p] && Math.abs(SZ[p] - v) > 2 ? 'z trasy ≈ ' + SZ[p] : '+' + (v - w) + ' km'; }
     return '';
   }
-  const odswKm = () => document.querySelectorAll('[data-r]').forEach(e => { e.innerHTML = roznica(e.dataset.r); });
+
+  // podpowiedź licznika: ostatni prawdziwy odczyt + droga między miejscami. Własne przejazdy ważniejsze od mapy.
+  // Liczba po „≈” to tylko propozycja: do dnia trafia dopiero po naciśnięciu, a wieczorny licznik zawsze wpisuje człowiek.
+  let SZ = {}, HIST = null, HZ = null;
+  const gdzieK = k => !window.miejscaZnajdz ? null : k.t === 'zajazd' ? (k.rodz ? miejscaZnajdz({ miejsce: k.rodz }) : null) : k.gdzie ? miejscaZnajdz(miejsceZ(k)) : null;
+  function historia() {
+    const zr = srv().dni; if (HIST && HZ === zr && HIST.d === D) return HIST.h;
+    const h = {}, dod = (a, b, km) => { if (a && b && a !== b && km > 0 && km < 700) { const k = [a, b].sort().join('|'); (h[k] = h[k] || []).push(km); } }, app = {};
+    (zr || []).forEach(z => { app[z.data] = 1; let pk = 'dom', pm = kmN((z.dom || {}).km);
+      (z.kroki || []).concat([Object.assign({ t: 'dom' }, z.powrot)]).forEach(k => { const g = k.t === 'dom' ? { key: 'dom' } : gdzieK(k), km = k.kmS ? null : kmN(k.km); if (pk && pm != null && g && km != null) dod(pk, g.key, km - pm); pk = g ? g.key : null; pm = km; }); });
+    const dz = {}; ((D && D.prace) || []).forEach(p => { if (p.st && p.km && !app[p.d]) (dz[p.d] = dz[p.d] || []).push(p); });   // stare dni: licznik jest przy wyjeździe do pracy
+    Object.keys(dz).forEach(d => { const l = dz[d].sort((a, b) => a.st - b.st); let pk = 'dom';
+      l.forEach((p, i) => { const g = p.firma ? miejscaZnajdz({ miejsce: p.firma }) : null, n = l[i + 1]; if (g && n) dod(pk, g.key, n.km - p.km); pk = g ? g.key : null; }); });
+    HZ = zr; HIST = { d: D, h: h }; return h;
+  }
+  function noga(a, b) {
+    if (a.key === b.key) return 0;
+    const h = (historia()[[a.key, b.key].sort().join('|')] || []).slice().sort((x, y) => x - y), m = miejscaKm(a, b), s = h.length ? h[h.length >> 1] : null;
+    if (s != null && (h.length > 1 || m == null || Math.abs(s - m) <= Math.max(3, m * 0.3))) return s;   // jeden przejazd dziwnie inny niż mapa = pewnie objazd
+    return m;
+  }
+  function szacuj() {
+    SZ = {}; if (!window.miejscaJest || !miejscaJest() || !S.z || typeof D === 'undefined' || !D) return;
+    let baza = kmN(S.z.dom.km), pop = miejscaDom(), suma = 0, ok = true;
+    S.z.kroki.map((k, i) => ['kroki.' + i + '.km', k.km, gdzieK(k)]).concat([['powrot.km', S.z.powrot.km, miejscaDom()]]).forEach(x => {
+      const km = kmN(x[1]), g = x[2];
+      if (g && pop && baza != null) { const n = noga(pop, g); if (n == null) ok = false; else suma += n; if (ok) SZ[x[0]] = Math.round(baza + suma); }
+      if (km != null) { baza = km; suma = 0; ok = true; pop = g; } else if (g) pop = g;      // nieznane miejsce bez licznika pomijam: liczę dalej od poprzedniego
+    });
+  }
+  function odswKm() {
+    szacuj();
+    document.querySelectorAll('[data-r]').forEach(e => { e.innerHTML = roznica(e.dataset.r) || (e.dataset.r === 'powrot.km' && SZ['powrot.km'] ? 'z trasy ≈ ' + SZ['powrot.km'] : ''); });
+    document.querySelectorAll('[data-e]').forEach(e => { const v = SZ[e.dataset.e]; e.hidden = !v; e.textContent = v ? '≈ ' + v : ''; });
+  }
+  window.notesKm = () => { if (TAB === 'notes' && S.z) odswKm(); };
+  window.notesRys = () => { if (TAB === 'notes') rys(); };
+  window.nsPrzyjmij = p => { const v = SZ[p]; if (!v) return; wpisz(p, String(v)); S.z.kroki[+p.split('.')[1]].kmS = 1; zmiana(); odswKm(); };
 
   // skutki uboczne godzin: start pracy = przyjazd, wyjazd do domu = koniec ostatniego miejsca
   const koniecK = k => !k ? '' : k.t === 'praca' ? (k.zl.map(r => r.do).filter(Boolean).pop() || '') : (k.wyjazd || k.czas || '');
@@ -116,8 +154,26 @@
     zmiana(); return true;
   }
   window.nsCzas = (e, zaokr) => { const v = zaokr ? kw(e.value) : e.value; if (zaokr && v !== e.value) e.value = v; czas(e.dataset.p, v); };
-  window.nsTeraz = p => czas(p, teraz());
-  window.nsKm = e => { const v = e.value.replace(/\D/g, ''); if (v !== e.value) e.value = v; wstaw(e.dataset.p, v); if (e.dataset.p === 'dom.km') S.z.domAuto = 0; zmiana(); odswKm(); };
+  window.nsTeraz = p => { czas(p, teraz()); if (S.data === dzisIso() && /^(dom|kroki\.\d+)\.czas$/.test(p) && window.miejscaJest && miejscaJest()) gdzieJestem(p); };
+  // „teraz” na miejscu: podpowiedz najbliższą myjnię albo popraw położenie na mapie – zawsze za zgodą
+  function gdzieJestem(p) {
+    const data = S.data, k = p === 'dom.czas' ? null : S.z.kroki[+p.split('.')[1]];
+    miejscaGps(8000).then(g => {
+      if (TAB !== 'notes' || S.data !== data || g.acc > 100) return;
+      const i = k ? S.z.kroki.indexOf(k) : -1; if (k && i < 0) return;
+      const popraw = (n, ll, wl) => { const m = ll ? miejscaM(g.ll, ll) : null;
+        if (m == null) toastAkcja('Zapamiętać, że tu jest ' + skrot(n) + '?', 'Tak', () => miejscaPunkt(n, g.ll, wl));
+        else if (m > 200 && m < 3000) toastAkcja(skrot(n) + ' jest na mapie ' + miejscaOdl(m) + ' stąd. Przenieść tutaj?', 'Tak', () => miejscaPunkt(n, g.ll, wl)); };
+      if (!k) { const d = miejscaDom(); return popraw('Dom', d.ll); }
+      const z = gdzieK(k); if (z) return popraw(z.n, z.ll, z.wlasne);
+      const bl = miejscaBlisko(g.ll, 1000);
+      if (k.t === 'zajazd') { const x = bl.find(b => b.wlasne && b.m < 400); if (x && !k.rodz) toastAkcja('Jesteś przy: ' + x.n, 'Wybierz', () => { k.rodz = x.n; zmiana(); rys(); }); return; }
+      if (k.gdzie) return;
+      PODP = bl.slice(0, 3).map(b => b.w ? zM(b.w) : { gdzie: b.n, stacja: '', miejsce: b.n });
+      const e = document.getElementById('nsS' + i); if (e && PODP.length) e.innerHTML = '<small>Jesteś przy:</small>' + sugPil(i);
+    }).catch(() => {});
+  }
+  window.nsKm = e => { const v = e.value.replace(/\D/g, ''); if (v !== e.value) e.value = v; wstaw(e.dataset.p, v); if (e.dataset.p === 'dom.km') S.z.domAuto = 0; const m = e.dataset.p.match(/^kroki\.(\d+)/); if (m) delete S.z.kroki[+m[1]].kmS; e.closest('.ns-t').classList.toggle('ma', !!v); zmiana(); odswKm(); };
   window.nsTxt = e => { wstaw(e.dataset.p, e.value); zmiana(); };
 
   /* ---------- miejsce: podpowiedzi z Myjni i czekających zleceń ---------- */
@@ -134,6 +190,7 @@
       out.push(Object.assign({ nr: nr, typ: p.p || p.rodzaj === 'PSE' ? (p.montaz ? 'montaz' : 'przeglad') : 'serwis' }, m));
     });
     const l = out.slice(0, 3);
+    if (t && window.miejscaMoje) miejscaMoje().filter(x => pl(x.n).indexOf(t) >= 0).slice(0, 2).forEach(x => l.push({ gdzie: x.n, stacja: '', miejsce: x.n }));
     if (t) wsz.forEach(w => { const m = zM(w); if (l.length < 7 && !byl[m.gdzie] && t.split(/\s+/).every(s => pl(w.nazwa + ' ' + w.miasto + ' ' + w.adres).indexOf(s) >= 0)) { byl[m.gdzie] = 1; l.push(m); } });
     return l;
   }
@@ -142,9 +199,10 @@
     document.querySelectorAll('.ns-s').forEach(x => { x.innerHTML = ''; });
     const e = document.getElementById('nsS' + i); if (!e) return;
     PODP = podpowiedzi(q);
-    e.innerHTML = PODP.map((m, j) => '<button class="pill" onpointerdown="event.preventDefault()" onclick="nsWybierz(' + i + ',' + j + ')">' + esc(m.gdzie) + (m.nr ? ' <b>' + esc(m.nr) + '</b>' : '') + '</button>').join('');
+    e.innerHTML = sugPil(i);
   }
-  window.nsGdzie = (e, i, fokus) => { const k = S.z.kroki[i]; if (!fokus) { k.gdzie = e.value; k.stacja = k.miejsce = ''; zmiana(); } sugRys(i, fokus && k.stacja ? '' : e.value); };
+  const sugPil = i => PODP.map((m, j) => '<button class="pill" onpointerdown="event.preventDefault()" onclick="nsWybierz(' + i + ',' + j + ')">' + esc(m.gdzie) + (m.nr ? ' <b>' + esc(m.nr) + '</b>' : '') + '</button>').join('');
+  window.nsGdzie = (e, i, fokus) => { const k = S.z.kroki[i]; if (!fokus) { k.gdzie = e.value; k.stacja = k.miejsce = ''; zmiana(); clearTimeout(S.kmT); S.kmT = setTimeout(odswKm, 700); } sugRys(i, fokus && k.stacja ? '' : e.value); };
   window.nsWybierz = (i, j) => { const m = PODP[j], k = S.z.kroki[i]; if (!m) return;
     Object.assign(k, { gdzie: m.gdzie, stacja: m.stacja, miejsce: m.miejsce });
     if (m.nr && !nrOk(k.zl[0].nr)) { k.zl[0].nr = m.nr; k.zl[0].typ = m.typ; k.zl[0].bez = 0; }
@@ -185,7 +243,7 @@
     const gora = i ? '<button class="ib ns-g" aria-label="Przesuń wyżej" onclick="nsGora(' + i + ')">' + I('back') + '</button>' : '';
     const kosz = gora + '<button class="ib" aria-label="Usuń to miejsce" onclick="nsUsun(' + i + ')">' + I('trash') + '</button>', b = 'kroki.' + i;
     if (k.t === 'zajazd') return '<div class="card ns-k ns-zaj" id="nsK' + i + '"><div class="ns-h"><b>' + (i + 1) + '. Zajazd</b><span class="pill">niepłatny</span>' + kosz + '</div>' +
-      '<div class="ns-f">' + RODZ.map(r => pil(k.rodz === r, r, "nsRodz(" + i + ",'" + r + "')")).join('') + '</div>' +
+      '<div class="ns-f">' + rodzaje(k).map(r => pil(k.rodz === r, r, "nsRodz(" + i + ",'" + jsq(r) + "')")).join('') + '</div>' +
       '<div class="nt-2">' + fCzas(b + '.czas', 'Przyjazd') + fCzas(b + '.wyjazd', 'Wyjazd') + '</div>' +
       '<div class="nt-2">' + fKm(b + '.km', 'Licznik') + fTxt(b + '.opis', 'Co tam', 'np. śruby') + '</div></div>';
     return '<div class="card ns-k" id="nsK' + i + '"><div class="ns-h"><b>' + (i + 1) + '. Praca</b>' + kosz + '</div>' +
@@ -195,15 +253,16 @@
       k.zl.map((r, j) => zlecenie(k, i, r, j)).join('') +
       '<button class="ns-dod" onclick="nsDrugi(' + i + ')">' + I('plus', 1) + 'drugi numer tutaj</button></div>';
   }
+  const rodzaje = k => { const m = window.miejscaMoje ? miejscaMoje().map(x => x.n) : [], w = RODZ.slice(0, 4).filter(r => !m.some(x => pl(x) === pl(r))); return m.concat(w, k.rodz && m.concat(w).indexOf(k.rodz) < 0 && k.rodz !== 'Inne' ? [k.rodz] : [], ['Inne']); };
   const stan = () => S.wysyla ? 'zapisuję…' : S.z.wys ? 'zapisany w systemie' : pusty(S.z) ? 'pusty' : 'szkic w telefonie';
   const przycisk = () => (S.wysyla ? 'Zapisuję…' : I('check', 1) + (S.mimo ? 'Mimo to zapisz' : S.z.wys ? 'Zapisany' : 'Zapisz dzień'));
   function stopka() { const s = document.getElementById('nsStan'), b = document.getElementById('nsZap'); if (s) s.textContent = stan(); if (b) { b.innerHTML = przycisk(); b.disabled = S.wysyla || !!S.z.wys || pusty(S.z); } }
 
   function widok() {
     if (!S.z) wczytaj(dzisIso());
-    setTimeout(swieze, 50);
+    setTimeout(swieze, 50); setTimeout(odswKm, 0); szacuj();
     const z = S.z, jutro = S.data >= dzisIso();
-    return '<div class="phead"><button class="ib" aria-label="Wróć" onclick="go(\'dzis\')">' + I('back') + '</button><div><b>Notes</b><span id="nsStan">' + stan() + '</span></div>' +
+    return '<div class="phead"><button class="ib" aria-label="Wróć" onclick="go(\'dzis\')">' + I('back') + '</button><div><b>Dziennik</b><span id="nsStan">' + stan() + '</span></div>' +
       '<button class="btn2 ns-prz" onclick="go(\'przejazdy\')">' + I('route', 1) + 'Przejazdy</button></div>' +
       '<div class="ns-d"><button class="ib" aria-label="Poprzedni dzień" onclick="nsDzien(-1)">' + I('back') + '</button>' +
       '<label>' + esc(dzienTxt(S.data)) + '<input type="date" value="' + S.data + '" onchange="nsData(this.value)" onclick="try{this.showPicker()}catch(e){}"></label>' +
@@ -241,6 +300,8 @@
     if (zle) u.push('godziny nie idą po kolei');
     if (kolejne().some(p => /<i>/.test(roznica(p)))) u.push('licznik jest mniejszy niż poprzednio');
     if (z.dom.km === '' || z.dom.km == null) u.push('brak licznika przy wyjeździe z domu');
+    const bezKm = z.kroki.map((k, i) => k.t === 'praca' && kmN(k.km) == null ? i + 1 : 0).filter(Boolean); if (bezKm.length) u.push('brak licznika w miejscu ' + bezKm.join(' i '));
+    if (z.powrot.czas && kmN(z.powrot.km) == null) u.push('brak licznika w domu');
     if (!z.powrot.czas) u.push('brak godziny powrotu do domu');
     return u;
   }
@@ -250,7 +311,7 @@
     const z = S.z, b = bledy(z); if (b.length) return toast(b[0]);
     const u = uwagi(z), klucz = u.join();
     if (u.length && S.mimo !== klucz) { S.mimo = klucz; stopka(); return toast('Sprawdź: ' + u.join(', ')); }
-    if (!notesJest()) return wkrotce('Notes w aplikacji');
+    if (!notesJest()) return wkrotce('Dziennik');
     z.rid = z.rid || uid();   // ten sam rid przy powtórce po zerwanym zasięgu – serwer nie zapisze dnia drugi raz
     schowaj();
     const w = JSON.parse(JSON.stringify(z)), data = S.data, rid = z.rid; ['wys', 'rid', 'domAuto'].forEach(k => delete w[k]);
@@ -275,7 +336,7 @@
     const m = szkice(), dz = dzisIso(), z = m[dz], stare = Object.keys(m).filter(k => k < dz && !m[k].wys && !pusty(m[k])).sort();
     const n = z ? (z.kroki || []).length : 0;
     return stare.map(k => '<div class="row nt-cz" onclick="notesOtworz(\'' + k + '\')"><div class="g"><b>' + esc(dt(k)) + ' niezapisany</b><div class="mute">szkic czeka w telefonie</div></div><span class="pill o">dokończ</span></div>').join('') +
-      '<div class="ns-2 ns-2k"><button class="btn" onclick="notesOtworz(\'' + dz + '\')">' + I('pen', 1) + 'Notes</button><button class="btn2" onclick="go(\'przejazdy\')">' + I('route', 1) + 'Przejazdy</button></div>' +
+      '<div class="ns-2 ns-2k"><button class="btn" onclick="notesOtworz(\'' + dz + '\')">' + I('pen', 1) + 'Dziennik</button><button class="btn2" onclick="go(\'przejazdy\')">' + I('route', 1) + 'Przejazdy</button></div>' +
       '<div class="note" style="text-align:center;margin-top:6px">' + (z && z.wys ? 'dzisiejszy dzień zapisany' : z && !pusty(z) ? 'dziś w szkicu: ' + (n ? n + (n === 1 ? ' miejsce' : n < 5 ? ' miejsca' : ' miejsc') : 'wyjazd') : 'dzisiejsza strona jeszcze pusta') + '</div>';
   };
 
@@ -364,7 +425,7 @@
     '.ns-k label{display:block;font-size:13px;color:var(--mute);margin:4px 2px 4px} main .ns-k input.as-in{margin-bottom:8px;min-width:0;height:46px;box-sizing:border-box} .ns-k label em{font-style:normal;float:right;color:var(--mute)} .ns-k label em i{font-style:normal;color:var(--red);font-weight:600}' +
     '.ns-h{display:flex;align-items:center;gap:8px;min-height:34px} .ns-h b{font-size:17px;flex:1} .ns-h .ib{width:34px;height:34px;flex:none;color:var(--mute)} .ns-g svg{transform:rotate(90deg)}' +
     '.ns-t{position:relative} .ns-t input::-webkit-calendar-picker-indicator{opacity:0;position:absolute;inset:0;width:100%;height:100%} main .ns-t input.as-in{position:relative;display:block}' +
-    '.ns-t button{position:absolute;right:5px;top:5px;height:36px;border:0;border-radius:11px;padding:0 10px;background:var(--acc2);color:var(--acc);font:inherit;font-size:14px;font-weight:600} .ns-t.ma button{display:none}' +
+    '.ns-t button{position:absolute;right:5px;top:5px;height:36px;border:0;border-radius:11px;padding:0 10px;background:var(--acc2);color:var(--acc);font:inherit;font-size:14px;font-weight:600} .ns-t.ma button{display:none} .ns-t button.ns-e{background:var(--solid);color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)} .ns-t button[hidden]{display:none} .ns-s small{color:var(--mute);align-self:center}' +
     '.ns-f{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px} .ns-f:empty{display:none} .ns-f .pill{border:0;cursor:pointer;font-size:14px;padding:9px 12px;font-family:inherit} .ns-f .pill.on{background:var(--acc);color:#fff} .ns-s .pill{background:var(--acc2);color:var(--acc)}' +
     '.ns-z+.ns-z{border-top:.5px solid var(--line);margin-top:10px;padding-top:8px} .ns-zaj{box-shadow:inset 3px 0 0 var(--mute),var(--sh)}' +
     '.ns-dod{border:0;background:none;color:var(--acc);font:inherit;font-size:15px;font-weight:600;padding:8px 0;display:flex;align-items:center;gap:5px}' +

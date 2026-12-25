@@ -490,6 +490,7 @@
   <div class="top">
     <div class="logo" id="logo"></div>
     <h1 id="ct">Dziś</h1>
+    <button class="ib" onclick="miejscaOtworz()" aria-label="Zapisz miejsce" id="pinez" hidden></button>
     <button class="ib" onclick="motyw()" aria-label="Motyw" id="mot"></button>
     <button class="ib" onclick="load()" aria-label="Odśwież" id="odsw"></button>
   </div>
@@ -524,6 +525,7 @@
 <script src="dossier.js"></script>
 <script src="ustawienia.js"></script>
 <script src="start.js"></script>
+<script src="miejsca.js"></script>
 <script>
 const LS = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 (function () {
@@ -1261,7 +1263,7 @@ function wiecej() {
     '<button onclick="smsUstaw()"><div class="ch">' + I('phone') + '</div><b>SMS z WebCon</b><span>MacroDroid → zlecenia</span></button>' +
     k('wykresy', 'chart', 'Wykresy', 'szczotki, zaliczka, zadania') +
     '<button onclick="window.open(\'' + jsq(D.arkusz) + '\',\'_blank\')"><div class="ch">' + I('doc') + '</div><b>Tabela</b><span>arkusz z danymi</span></button>' +
-    '<button onclick="go(\'ustawienia\')"><div class="ch">' + I('suwaki') + '</div><b>Ustawienia</b><span>wygląd, zachowanie, moje dane' + (document.documentElement.classList.contains('lekki') ? ' · tryb lekki' : '') + ' · v151</span></button>' +
+    '<button onclick="go(\'ustawienia\')"><div class="ch">' + I('suwaki') + '</div><b>Ustawienia</b><span>wygląd, zachowanie, moje dane' + (document.documentElement.classList.contains('lekki') ? ' · tryb lekki' : '') + ' · v152</span></button>' +
     '</div>';
 }
 // 16.11.2026: pierścienie i mruganie można wyłączyć (słabszy tablet, oszczędzanie baterii)
@@ -1473,7 +1475,7 @@ function wykresy() {
   return h;
 }
 
-document.getElementById('odsw').innerHTML = I('refresh');
+document.getElementById('odsw').innerHTML = I('refresh'); document.getElementById('pinez').innerHTML = I('pin');
 ustawMotyw(LS.get('motyw') || 'auto');
 if (LS.get('anim') === '0') document.documentElement.classList.add('bezanim');
 if (LS.get('lekki') === '1') document.documentElement.classList.add('lekki');
