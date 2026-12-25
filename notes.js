@@ -159,7 +159,8 @@
     if (byl !== null) { const n = koniecK(S.z.kroki[ost]); if (n && (!S.z.powrot.wyjazd || S.z.powrot.wyjazd === byl)) wpisz('powrot.wyjazd', n); }
     zmiana(); return true;
   }
-  window.nsCzas = (e, zaokr) => { const v = zaokr ? kw(e.value) : e.value; if (zaokr && v !== e.value) e.value = v; czas(e.dataset.p, v); };
+  const DOTYK = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);   // zegar w telefonie oddaje gotową godzinę – zaokrąglam od razu; na klawiaturze dopiero po wyjściu z pola
+  window.nsCzas = (e, zaokr) => { zaokr = zaokr || DOTYK; const v = zaokr ? kw(e.value) : e.value; if (zaokr && v !== e.value) e.value = v; czas(e.dataset.p, v); };
   window.nsTeraz = p => { czas(p, teraz()); if (S.data === dzisIso() && /^(dom|kroki\.\d+)\.czas$/.test(p) && window.miejscaJest && miejscaJest()) gdzieJestem(p); };
   // „teraz” na miejscu: podpowiedz najbliższą myjnię albo popraw położenie na mapie – zawsze za zgodą
   function gdzieJestem(p) {
@@ -320,10 +321,16 @@
     if (!z.powrot.czas) u.push('brak godziny powrotu do domu');
     return u;
   }
+  // pewność przy zapisie: każda godzina dnia co 15 minut, także ze starego szkicu
+  function kwadranse(z) {
+    const o = (x, l) => { if (x) l.forEach(k => { const v = x[k] ? kw(x[k]) : ''; if (x[k] && v && v !== x[k]) x[k] = v; }); };
+    o(z.dom, ['czas']); o(z.powrot, ['wyjazd', 'czas']); (z.pryw || []).forEach(q => o(q, ['czas', 'powrot']));
+    (z.kroki || []).forEach(k => { o(k, ['czas', 'wyjazd']); (k.zl || []).forEach(r => o(r, ['od', 'do'])); });
+  }
   window.nsZapisz = function () {
     if (S.wysyla) return;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    const z = S.z, b = bledy(z); if (b.length) return toast(b[0]);
+    const z = S.z; kwadranse(z); const b = bledy(z); if (b.length) return toast(b[0]);
     const u = uwagi(z), klucz = u.join();
     if (u.length && S.mimo !== klucz) { S.mimo = klucz; stopka(); return toast('Sprawdź: ' + u.join(', ')); }
     if (!notesJest()) return wkrotce('Dziennik');
