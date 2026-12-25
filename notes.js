@@ -291,7 +291,19 @@
   // szkic dnia można wyrzucić; dzień już zapisany w systemie wraca wtedy do zapisanej wersji
   const naSrv = () => (srv().dni || []).some(z => z.data === S.data);
   const jestSzkic = () => !S.wysyla && !S.z.wys && !pusty(S.z);
-  const koszTxt = () => I('trash', 1) + (naSrv() ? 'Odrzuć zmiany' : 'Usuń szkic dnia');
+  const koszTxt = () => I('trash', 1) + (naSrv() ? 'Przytrzymaj, aby odrzucić zmiany' : 'Przytrzymaj, aby usunąć szkic');
+  // kasowanie tylko po przytrzymaniu 2 s; zwykłe dotknięcie, przewijanie i zjechanie palcem nic nie robią
+  let trzym = null;
+  window.nsKoszStart = (b, e) => {
+    nsKoszStop();
+    if (e.button || !jestSzkic()) return;
+    const r = b.getBoundingClientRect(), x = e.clientX, y = e.clientY, data = S.data;
+    const ruch = m => { if (Math.hypot(m.clientX - x, m.clientY - y) > 14 || m.clientX < r.left || m.clientX > r.right || m.clientY < r.top || m.clientY > r.bottom) nsKoszStop(); };
+    b.classList.add('trzyma');
+    document.addEventListener('pointermove', ruch, true);
+    trzym = { b, ruch, t: setTimeout(() => { nsKoszStop(); if (b.isConnected && S.data === data) { try { navigator.vibrate(60); } catch (err) {} nsSzkicUsun(); } }, 2000) };
+  };
+  window.nsKoszStop = () => { if (!trzym) return; clearTimeout(trzym.t); trzym.b.classList.remove('trzyma'); document.removeEventListener('pointermove', trzym.ruch, true); trzym = null; };
   window.nsSzkicUsun = () => {
     if (!jestSzkic()) return;
     const data = S.data, z = S.z, zapis = f => { const m = szkice(); f(m); LS.set('notesDni', JSON.stringify(m)); if (S.data === data) { wczytaj(data); if (TAB === 'notes') rys(1); } };
@@ -316,7 +328,7 @@
       '<div class="nt-2">' + fKm('powrot.km', 'Licznik') + fTxt('uw', 'Notatka', '') + '</div></div>' +
       z.pryw.map(prywatny).join('') + (prJest() ? '<button class="btn2 ns-prd" onclick="nsPrDodaj()">' + I('plus', 1) + 'Wyjazd prywatny</button>' : '') +
       '<button class="btn ns-zap" id="nsZap" onclick="nsZapisz()"' + (S.wysyla || z.wys || pusty(z) ? ' disabled' : '') + '>' + przycisk() + '</button>' +
-      '<button class="ns-dod ns-kosz" id="nsKosz" onclick="nsSzkicUsun()"' + (jestSzkic() ? '' : ' style="display:none"') + '>' + koszTxt() + '</button>' +
+      '<button class="ns-dod ns-kosz" id="nsKosz" onpointerdown="nsKoszStart(this,event)" onpointerup="nsKoszStop()" onpointercancel="nsKoszStop()" onpointerleave="nsKoszStop()" oncontextmenu="return false"' + (jestSzkic() ? '' : ' style="display:none"') + '>' + koszTxt() + '</button>' +
       '<div class="note" style="text-align:center;margin:8px 0 18px">Zajazd: kilometry liczą się do premii, godziny tylko po zaznaczeniu. Poza premią są tylko wyjazdy prywatne.</div>' +
       (window.notatnikFoto ? '<div class="card nt"><h3>' + I('cal', 1) + 'Strona z papierowego notesu</h3>' + notatnikFoto() + '</div>' : '');
   }
@@ -540,6 +552,8 @@
     '.ns-prz{margin-left:auto;flex:none} .ns-d{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px} .ns-d .ib:disabled{opacity:.3} .ns-n svg{transform:rotate(180deg)}' +
     '.ns-d label{position:relative;flex:1;text-align:center;font-size:18px;font-weight:700} .ns-d label::first-letter{text-transform:uppercase} .ns-d input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0}' +
     '.ns-kpi b{font-size:22px} .ns-kpi>div{min-width:60px!important} .ns-dz h3 .mute{margin-left:auto;font-weight:500;font-size:14px;text-align:right} .ns-kr{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--fill);flex:none} .ns-kr.p{background:var(--grn)} .ns-kr.z{background:var(--org)} .ns-kr.v{background:var(--c2)} .ns-pr{box-shadow:inset 3px 0 0 var(--c2),var(--sh)} .ns-prd{width:100%;justify-content:center;min-height:48px;font-size:16px;margin:0 0 14px} .ns-pal{display:flex;align-items:baseline;gap:8px;margin:2px 0 6px} .ns-pal b{font-size:26px} .ns-pf{display:flex;align-items:center;gap:8px;margin-top:8px} .ns-pf input{flex:1;min-width:0} .ns-pf button{flex:none}' +
+    '.ns-dod.ns-kosz{position:relative;overflow:hidden;margin:22px auto 4px;padding:10px 16px;border-radius:12px;background:var(--fill);font-size:14px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y}' +
+    '.ns-kosz::after{content:"";position:absolute;inset:0;background:var(--red);opacity:.28;transform:scaleX(0);transform-origin:left;pointer-events:none} .ns-kosz.trzyma::after{transform:scaleX(1);transition:transform 2s linear}' +
     '@media(min-width:760px){.ns-k .nt-2{gap:14px}}';
   document.head.appendChild(css);
 })();
