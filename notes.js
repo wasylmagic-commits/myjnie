@@ -30,10 +30,11 @@
 
   /* ---------- dane dnia ---------- */
   const srv = () => S.srv || (S.srv = js('przejazdyCache', { dni: [], ost: null }));
-  const pusty = z => !(z.kroki || []).length && !(z.dom && z.dom.czas) && !(z.powrot && (z.powrot.czas || z.powrot.km)) && !z.uw;
+  const pusty = z => !(z.kroki || []).length && !(z.pryw || []).length && !(z.dom && z.dom.czas) && !(z.powrot && (z.powrot.czas || z.powrot.km)) && !z.uw;
   function maxKm(z) {
-    const l = [z.dom, z.powrot].concat(z.kroki || []).map(x => kmN(x && x.km)).filter(x => x != null);
-    return z.powrot && kmN(z.powrot.km) != null ? kmN(z.powrot.km) : l.length ? Math.max.apply(null, l) : null;
+    const l = [z.dom, z.powrot].concat(z.kroki || []).map(x => kmN(x && x.km)).filter(x => x != null), b = z.powrot && kmN(z.powrot.km) != null ? kmN(z.powrot.km) : l.length ? Math.max.apply(null, l) : null;
+    const q = (z.pryw || []).map(x => kmN(x.km1) || kmN(x.km0)).concat(b).filter(x => x != null);   // wyjazd prywatny wieczorem = jutro rano większy licznik
+    return q.length ? Math.max.apply(null, q) : null;
   }
   // ostatni licznik sprzed danego dnia (szkice w telefonie + dni z serwera)
   function kmPrzed(iso) {
@@ -50,7 +51,7 @@
     const sz = szkice()[iso], s = (srv().dni || []).find(z => z.data === iso);
     S.data = iso; S.sug = -1; S.mimo = '';
     S.z = sz && !sz.wys ? sz : s ? Object.assign(JSON.parse(JSON.stringify(s)), { wys: 1 }) : sz || nowy(iso);
-    S.z.dom = S.z.dom || {}; S.z.powrot = S.z.powrot || {}; S.z.kroki = S.z.kroki || [];
+    S.z.dom = S.z.dom || {}; S.z.powrot = S.z.powrot || {}; S.z.kroki = S.z.kroki || []; S.z.pryw = S.z.pryw || [];
   }
   function schowaj() {   // szkic do telefonu; pustych i starych wysłanych nie trzymam
     const m = szkice(), stare = plus(dzisIso(), -40);
@@ -98,10 +99,15 @@
   const fTxt = (p, l, ph) => '<div><label>' + l + '</label><input class="as-in" autocomplete="off" data-p="' + p + '" placeholder="' + esc(ph || '') + '" value="' + esc(wez(p) || '') + '" oninput="nsTxt(this)"></div>';
 
   // „+13 km” przy liczniku; na czerwono, gdy mniej niż poprzednio
+  // km prywatne między dwoma odczytami: z tego dnia / z wszystkich zapisanych
+  const prKm = q => { const a = kmN(q.km0), c = kmN(q.km1); return a != null && c > a ? c - a : 0; };
+  const prMiedzy = (z, a, b) => (z.pryw || []).reduce((s, q) => s + (kmN(q.km0) >= a && kmN(q.km1) <= b ? prKm(q) : 0), 0);
+  const prLista = (a, b) => pr().l.reduce((s, q) => s + (q.km0 >= a && q.km0 < b ? q.km : 0), 0);
   const kolejne = () => ['dom.km'].concat(S.z.kroki.map((k, i) => 'kroki.' + i + '.km'), ['powrot.km']);
   function roznica(p) {
+    const q = p.match(/^pryw\.(\d+)\.km1$/); if (q) { const x = S.z.pryw[+q[1]], a = kmN(x.km0), c = kmN(x.km1); return a == null || c == null ? '' : c <= a ? '<i>mniej niż ' + a + '</i>' : '+' + (c - a) + ' km'; }
     const l = kolejne(), i = l.indexOf(p), v = kmN(wez(p)); if (i < 1 || v == null) return '';
-    for (let j = i - 1; j >= 0; j--) { const w = kmN(wez(l[j])); if (w != null) return v < w ? '<i>mniej niż ' + w + '</i>' : p === 'powrot.km' && SZ[p] && Math.abs(SZ[p] - v) > 2 ? 'z trasy ≈ ' + SZ[p] : '+' + (v - w) + ' km'; }
+    for (let j = i - 1; j >= 0; j--) { const w = kmN(wez(l[j])); if (w != null) return v < w ? '<i>mniej niż ' + w + '</i>' : p === 'powrot.km' && SZ[p] && Math.abs(SZ[p] - v) > 2 ? 'z trasy ≈ ' + SZ[p] : '+' + (v - w - prMiedzy(S.z, w, v)) + ' km'; }
     return '';
   }
 
@@ -113,10 +119,10 @@
     const zr = srv().dni; if (HIST && HZ === zr && HIST.d === D) return HIST.h;
     const h = {}, dod = (a, b, km) => { if (a && b && a !== b && km > 0 && km < 700) { const k = [a, b].sort().join('|'); (h[k] = h[k] || []).push(km); } }, app = {};
     (zr || []).forEach(z => { app[z.data] = 1; let pk = 'dom', pm = kmN((z.dom || {}).km);
-      (z.kroki || []).concat([Object.assign({ t: 'dom' }, z.powrot)]).forEach(k => { const g = k.t === 'dom' ? { key: 'dom' } : gdzieK(k), km = k.kmS ? null : kmN(k.km); if (pk && pm != null && g && km != null) dod(pk, g.key, km - pm); pk = g ? g.key : null; pm = km; }); });
+      (z.kroki || []).concat([Object.assign({ t: 'dom' }, z.powrot)]).forEach(k => { const g = k.t === 'dom' ? { key: 'dom' } : gdzieK(k), km = k.kmS ? null : kmN(k.km); if (pk && pm != null && g && km != null) dod(pk, g.key, km - pm - prMiedzy(z, pm, km)); pk = g ? g.key : null; pm = km; }); });
     const dz = {}; ((D && D.prace) || []).forEach(p => { if (p.st && p.km && !app[p.d]) (dz[p.d] = dz[p.d] || []).push(p); });   // stare dni: licznik jest przy wyjeździe do pracy
     Object.keys(dz).forEach(d => { const l = dz[d].sort((a, b) => a.st - b.st); let pk = 'dom';
-      l.forEach((p, i) => { const g = p.firma ? miejscaZnajdz({ miejsce: p.firma }) : null, n = l[i + 1]; if (g && n) dod(pk, g.key, n.km - p.km); pk = g ? g.key : null; }); });
+      l.forEach((p, i) => { const g = p.firma ? miejscaZnajdz({ miejsce: p.firma }) : null, n = l[i + 1]; if (g && n) dod(pk, g.key, n.km - p.km - prLista(p.km, n.km)); pk = g ? g.key : null; }); });
     HZ = zr; HIST = { d: D, h: h }; return h;
   }
   function noga(a, b) {
@@ -173,7 +179,7 @@
       const e = document.getElementById('nsS' + i); if (e && PODP.length) e.innerHTML = '<small>Jesteś przy:</small>' + sugPil(i);
     }).catch(() => {});
   }
-  window.nsKm = e => { const v = e.value.replace(/\D/g, ''); if (v !== e.value) e.value = v; wstaw(e.dataset.p, v); if (e.dataset.p === 'dom.km') S.z.domAuto = 0; const m = e.dataset.p.match(/^kroki\.(\d+)/); if (m) delete S.z.kroki[+m[1]].kmS; e.closest('.ns-t').classList.toggle('ma', !!v); zmiana(); odswKm(); };
+  window.nsKm = e => { const v = e.value.replace(/\D/g, ''); if (v !== e.value) e.value = v; wstaw(e.dataset.p, v); if (e.dataset.p === 'dom.km') S.z.domAuto = 0; const m = e.dataset.p.match(/^kroki\.(\d+)/); if (m) delete S.z.kroki[+m[1]].kmS; if (/^pryw/.test(e.dataset.p)) prPole(+e.dataset.p.split('.')[1]); e.closest('.ns-t').classList.toggle('ma', !!v); zmiana(); odswKm(); };
   window.nsTxt = e => { wstaw(e.dataset.p, e.value); zmiana(); };
 
   /* ---------- miejsce: podpowiedzi z Myjni i czekających zleceń ---------- */
@@ -253,6 +259,13 @@
       k.zl.map((r, j) => zlecenie(k, i, r, j)).join('') +
       '<button class="ns-dod" onclick="nsDrugi(' + i + ')">' + I('plus', 1) + 'drugi numer tutaj</button></div>';
   }
+  function prywatny(q, i) {
+    const b = 'pryw.' + i;
+    return '<div class="card ns-k ns-pr" id="nsP' + i + '"><div class="ns-h"><b>Wyjazd prywatny</b><span class="pill">poza premią</span><button class="ib" aria-label="Usuń wyjazd prywatny" onclick="nsPrUsun(' + i + ')">' + I('trash') + '</button></div>' +
+      '<div class="nt-2">' + fKm(b + '.km0', 'Licznik przed') + fKm(b + '.km1', 'Licznik po') + '</div>' +
+      '<div class="nt-2">' + fCzas(b + '.czas', 'Wyjazd') + fCzas(b + '.powrot', 'Powrót') + '</div>' + fTxt(b + '.co', 'Dokąd', 'niekoniecznie') +
+      '<div class="note" id="nsPl' + i + '">' + prOpis(q) + '</div></div>';
+  }
   const rodzaje = k => { const m = window.miejscaMoje ? miejscaMoje().map(x => x.n) : [], w = RODZ.slice(0, 4).filter(r => !m.some(x => pl(x) === pl(r))); return m.concat(w, k.rodz && m.concat(w).indexOf(k.rodz) < 0 && k.rodz !== 'Inne' ? [k.rodz] : [], ['Inne']); };
   const stan = () => S.wysyla ? 'zapisuję…' : S.z.wys ? 'zapisany w systemie' : pusty(S.z) ? 'pusty' : 'szkic w telefonie';
   const przycisk = () => (S.wysyla ? 'Zapisuję…' : I('check', 1) + (S.mimo ? 'Mimo to zapisz' : S.z.wys ? 'Zapisany' : 'Zapisz dzień'));
@@ -272,6 +285,7 @@
       '<div class="ns-2"><button class="btn2" onclick="nsDodaj(\'praca\')">' + I('plus', 1) + 'Praca</button><button class="btn2" onclick="nsDodaj(\'zajazd\')">' + I('plus', 1) + 'Zajazd</button></div>' +
       '<div class="card ns-k"><div class="ns-h"><b>Powrót do domu</b></div><div class="nt-2">' + fCzas('powrot.wyjazd', 'Wyjazd') + fCzas('powrot.czas', 'W domu') + '</div>' +
       '<div class="nt-2">' + fKm('powrot.km', 'Licznik') + fTxt('uw', 'Notatka', '') + '</div></div>' +
+      z.pryw.map(prywatny).join('') + (prJest() ? '<button class="btn2 ns-prd" onclick="nsPrDodaj()">' + I('plus', 1) + 'Wyjazd prywatny</button>' : '') +
       '<button class="btn ns-zap" id="nsZap" onclick="nsZapisz()"' + (S.wysyla || z.wys || pusty(z) ? ' disabled' : '') + '>' + przycisk() + '</button>' +
       '<div class="note" style="text-align:center;margin:8px 0 18px">Zajazdy nie idą do premii, tylko do Przejazdów.</div>' +
       (window.notatnikFoto ? '<div class="card nt"><h3>' + I('cal', 1) + 'Strona z papierowego notesu</h3>' + notatnikFoto() + '</div>' : '');
@@ -280,7 +294,8 @@
   /* ---------- zapis ---------- */
   function bledy(z) {
     const b = [], pr = z.kroki.filter(k => k.t === 'praca');
-    if (!z.kroki.length) b.push('Dodaj pracę albo zajazd');
+    if (!z.kroki.length && !z.pryw.length) b.push('Dodaj pracę albo zajazd');
+    z.pryw.forEach(q => { if (kmN(q.km0) == null || kmN(q.km1) == null) b.push('Wyjazd prywatny: wpisz licznik przed i po'); else if (!prKm(q)) b.push('Wyjazd prywatny: licznik po musi być większy niż przed'); });
     if (pr.length && !z.dom.czas) b.push('Wpisz godzinę wyjazdu z domu');
     z.kroki.forEach((k, i) => {
       const n = (i + 1) + '. ';
@@ -295,7 +310,7 @@
     return b;
   }
   function uwagi(z) {
-    const u = []; let g = null, zle = false;
+    const u = []; let g = null, zle = false; if (!z.kroki.length) return u;
     [z.dom.czas].concat(...z.kroki.map(k => k.t === 'praca' ? [k.czas].concat(...k.zl.map(r => [r.od, r.do])) : [k.czas, k.wyjazd]), [z.powrot.wyjazd, z.powrot.czas]).forEach(t => { const m = mn(t); if (m == null) return; if (g != null && m < g) zle = true; g = m; });
     if (zle) u.push('godziny nie idą po kolei');
     if (kolejne().some(p => /<i>/.test(roznica(p)))) u.push('licznik jest mniejszy niż poprzednio');
@@ -314,7 +329,7 @@
     if (!notesJest()) return wkrotce('Dziennik');
     z.rid = z.rid || uid();   // ten sam rid przy powtórce po zerwanym zasięgu – serwer nie zapisze dnia drugi raz
     schowaj();
-    const w = JSON.parse(JSON.stringify(z)), data = S.data, rid = z.rid; ['wys', 'rid', 'domAuto'].forEach(k => delete w[k]);
+    const w = JSON.parse(JSON.stringify(z)), data = S.data, rid = z.rid; ['wys', 'rid', 'domAuto'].forEach(k => delete w[k]); if (!w.pryw.length) delete w.pryw; else w.pryw.forEach(q => { if (!q.l100 && spal()) q.l100 = Math.round(spal() * 100) / 100; });
     w.kroki.forEach(k => { if (k.t === 'praca') Object.assign(k, miejsceZ(k)); });
     S.wysyla = true; stopka();
     api('notatnikDzien', { rid: rid, dzien: JSON.stringify(w) }).then(j => {
@@ -326,6 +341,7 @@
       const c = srv(); c.dni = c.dni.filter(x => x.data !== data).concat(w).sort((a, x) => a.data < x.data ? -1 : 1);
       const k = maxKm(w); if (k != null && (!c.ost || data >= c.ost.data)) c.ost = { data: data, km: k };
       LS.set('przejazdyCache', JSON.stringify(c));
+      if (prJest()) prPobierz(1);
       if (TAB === 'notes') rys();
       notatnikPoZapisie(dt(data), r); load();
     }).catch(e => { S.wysyla = false; stopka(); toast(/Nieznan/.test(e.message) ? MIEKKO : e.message + '. Szkic został w telefonie.'); });
@@ -337,20 +353,71 @@
     const n = z ? (z.kroki || []).length : 0;
     return stare.map(k => '<div class="row nt-cz" onclick="notesOtworz(\'' + k + '\')"><div class="g"><b>' + esc(dt(k)) + ' niezapisany</b><div class="mute">szkic czeka w telefonie</div></div><span class="pill o">dokończ</span></div>').join('') +
       '<div class="ns-2 ns-2k"><button class="btn" onclick="notesOtworz(\'' + dz + '\')">' + I('pen', 1) + 'Dziennik</button><button class="btn2" onclick="go(\'przejazdy\')">' + I('route', 1) + 'Przejazdy</button></div>' +
-      '<div class="note" style="text-align:center;margin-top:6px">' + (z && z.wys ? 'dzisiejszy dzień zapisany' : z && !pusty(z) ? 'dziś w szkicu: ' + (n ? n + (n === 1 ? ' miejsce' : n < 5 ? ' miejsca' : ' miejsc') : 'wyjazd') : 'dzisiejsza strona jeszcze pusta') + '</div>';
+      '<div class="note" style="text-align:center;margin-top:6px">' + (z && z.wys ? 'dzisiejszy dzień zapisany' : z && !pusty(z) ? 'dziś w szkicu: ' + (!n && (z.pryw || []).length ? 'wyjazd prywatny' : n ? n + (n === 1 ? ' miejsce' : n < 5 ? ' miejsca' : ' miejsc') : 'wyjazd') : 'dzisiejsza strona jeszcze pusta') + '</div>' + prNaDzis();
   };
+
+  /* ================= WYJAZDY PRYWATNE I PALIWO ZE SWOICH (bot: ZzPrywatne.gs) =================
+   * Do zatankowania = suma (km × l/100) − zatankowane ze swoich. Spalanie: pomiar tego auta z modułu Paliwo, a gdy go nie ma – wpisane ręcznie.
+   * Każdy wyjazd pamięta spalanie z dnia zapisu (l100), więc stare rozliczenie nie zmienia się po nowym pomiarze. */
+  const prJest = () => LS.get('demo') === '1' || !!(typeof D !== 'undefined' && D && Array.isArray(D.funkcje) && D.funkcje.indexOf('prywatne') >= 0);
+  const pr = () => S.pr || (S.pr = Object.assign({ l: [], t: [], spal: null }, js('prywCache', {})));
+  const l1 = x => (Math.round(x * 10) / 10).toFixed(1).replace('.', ',');
+  const liczba = v => { const x = parseFloat(String(v || '').replace(',', '.')); return x > 0 ? x : 0; };
+  function prUstaw(w) { S.pr = { l: w.l || [], t: w.t || [], spal: w.spal || null }; HIST = null; LS.set('prywCache', JSON.stringify(S.pr)); }
+  function prPobierz(juz) {
+    if (!prJest() || (!juz && Date.now() - (S.prT || 0) < 60000)) return; S.prT = Date.now();
+    api('prywatne', { akcja: 'lista' }).then(j => { const a = JSON.stringify(pr()); prUstaw(j.wynik || {}); if (JSON.stringify(S.pr) !== a && TAB === 'przejazdy' && !prPisze()) renderTlo(false); }).catch(() => { S.prT = 0; });
+  }
+  const prPisze = () => { const a = document.activeElement; return !!(a && /^nsPr[LS]$/.test(a.id)); };
+  // pomiar tylko dla auta z ostatniego tankowania i tylko, gdy to na pewno to auto (licznik w pobliżu); własne litry dolicza do zużycia
+  function spalPomiar() {
+    const p = ((typeof D !== 'undefined' && D && D.paliwo) || []).slice().sort((a, b) => (a.d + a.g).localeCompare(b.d + b.g)), o = p[p.length - 1]; if (!o) return null;
+    const pc = ((typeof D !== 'undefined' && D && D.prace) || []).filter(x => x.km).sort((a, b) => a.d < b.d ? 1 : -1)[0], teraz = (S.z && maxKm(S.z)) || (srv().ost || {}).km || (pc && pc.km) || null; if (teraz != null && o.km && Math.abs(teraz - o.km) > 20000) return null;
+    let km = 0, l = 0;
+    p.filter(x => x.rej === o.rej && x.kmOd > 0 && x.zuz > 0).forEach(x => { const b = p.find(y => y.rej === x.rej && y.km === x.km - x.kmOd); km += x.kmOd; l += x.kmOd * x.zuz / 100 + (b ? suma(pr().t.filter(t => t.d > b.d && t.d <= x.d), t => t.l) : 0); });
+    return km ? l / km * 100 : null;
+  }
+  const spal = () => spalPomiar() || pr().spal || null;
+  function saldo() { const s = spal(); let brak = 0, l = 0; pr().l.forEach(q => { const x = q.l100 || s; if (x) l += q.km * x / 100; else brak += q.km; }); const t = suma(pr().t, x => x.l); return { l: Math.round((l - t) * 10) / 10, brak: brak }; }
+  const prOpis = q => { const k = prKm(q), s = q.l100 || spal(); return !k ? 'Te kilometry nie idą do premii.' : k + ' km nie idzie do premii' + (s ? ' · ze swoich ' + l1(k * s / 100) + ' l' : ''); };
+  function prPole(i) {
+    const q = S.z.pryw[i], e = document.getElementById('nsPl' + i); if (e) e.textContent = prOpis(q);
+    if (!S.z.kroki.length && S.z.domAuto !== 0 && prKm(q)) wpisz('dom.km', String(maxPryw()));   // prywatnie przed pracą: do pracy jedzie już z większym licznikiem
+  }
+  const maxPryw = () => Math.max.apply(null, S.z.pryw.map(q => kmN(q.km1) || 0));
+  window.nsPrDodaj = () => { const k = maxKm(S.z) != null ? maxKm(S.z) : kmPrzed(S.data); S.z.pryw.push({ id: uid(), km0: k == null ? '' : String(k), km1: '', czas: '', powrot: '', co: '' }); zmiana(); rys(); const e = document.getElementById('nsP' + (S.z.pryw.length - 1)); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  window.nsPrUsun = i => { const q = S.z.pryw.splice(i, 1)[0]; zmiana(); rys(); toastAkcja('Usunięty wyjazd prywatny', 'Cofnij', () => { S.z.pryw.splice(i, 0, q); zmiana(); if (TAB === 'notes') rys(); }); };
+  function prNaDzis() {
+    if (!prJest()) return ''; setTimeout(prPobierz, 80); const s = saldo();
+    return s.l > 0 ? '<div class="row nt-cz" onclick="go(\'przejazdy\')"><div class="g"><b>Zatankuj ze swoich ' + l1(s.l) + ' l</b><div class="mute">za wyjazdy prywatne</div></div></div>' : '';
+  }
+  function prKarta() {
+    const p = pr(); if (!prJest() || (!p.l.length && !p.t.length)) return '';
+    const s = saldo(), pom = spalPomiar(), km = suma(p.l, x => x.km), t = suma(p.t, x => x.l);
+    return '<div class="card" id="nsPal"><h3>' + I('fuel', 1) + 'Paliwo za wyjazdy prywatne</h3>' +
+      (s.brak ? '<div>Wpisz spalanie auta, wtedy policzę litry za ' + s.brak + ' km.</div>' : '<div class="ns-pal"><b>' + l1(Math.abs(s.l)) + ' l</b><span class="mute">' + (s.l > 0 ? 'do zatankowania ze swoich' : s.l < 0 ? 'zatankowane na zapas' : 'wszystko rozliczone') + '</span></div>') +
+      '<div class="mute">' + km + ' km prywatnie' + (spal() ? ' · ' + l1(spal()) + ' l/100' : '') + (t ? ' · zatankowane ' + l1(t) + '&nbsp;l' : '') + '</div>' +
+      (pom ? '' : '<div class="ns-pf"><span class="mute">Spalanie, l/100</span><input class="as-in" id="nsPrS" inputmode="decimal" autocomplete="off" placeholder="np. 8,5" value="' + (p.spal ? String(p.spal).replace('.', ',') : '') + '"><button class="btn2" onclick="nsPrSpal()">Zapisz</button></div>') +
+      (s.brak ? '' : '<div class="ns-pf"><span class="mute">Litry</span><input class="as-in" id="nsPrL" inputmode="decimal" autocomplete="off" placeholder="0,0" value="' + (s.l > 0 ? l1(s.l) : '') + '"><button class="btn" onclick="nsPrTank()">Zatankowałem</button></div>') +
+      p.t.slice().sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 5).map(x => '<div class="row"><div class="g">' + esc(dt(x.d)) + ' <span class="mute">ze swoich</span></div><b>' + l1(x.l) + ' l</b><button class="ib" aria-label="Usuń tankowanie" onclick="nsPrTankUsun(\'' + jsq(x.id) + '\')">' + I('trash') + '</button></div>').join('') + '</div>';
+  }
+  function prWyslij(par, ok) { if (S.prW) return; S.prW = 1; api('prywatne', par).then(j => { prUstaw(j.wynik || {}); S.prId = ''; toast(ok); if (TAB === 'przejazdy') rys(); }).catch(e => toast(e.message)).then(() => { S.prW = 0; }); }
+  window.nsPrSpal = () => { const v = liczba(document.getElementById('nsPrS').value); if (v < 3 || v > 40) return toast('Wpisz spalanie od 3 do 40 l/100 km'); prWyslij({ akcja: 'spal', v: v }, 'Zapisane'); };
+  window.nsPrTank = () => { const v = liczba(document.getElementById('nsPrL').value); if (!v || v >= 200) return toast('Wpisz litry'); S.prId = S.prId || uid(); prWyslij({ akcja: 'tank', id: S.prId, d: dzisIso(), l: v }, 'Zapisane: ' + l1(v) + ' l'); };
+  window.nsPrTankUsun = id => { const x = pr().t.find(t => t.id === id); if (!x) return; prWyslij({ akcja: 'usunTank', id: id }, 'Usunięte'); };
 
   /* ================= MOJE PRZEJAZDY ================= */
   // dzień z aplikacji → odcinki [{co, dokad, nr, pl, wy, prz, od, do, km, o, not}]
   function odcinki(z) {
     const l = []; let k0 = kmN((z.dom || {}).km), wy = mn((z.dom || {}).czas);
-    const o = km => { if (km == null) return null; const r = k0 == null ? null : km - k0; k0 = km; return r != null && r >= 0 && r < 1500 ? r : null; };
+    const o = km => { if (km == null) return null; const r = k0 == null ? null : km - k0 - prMiedzy(z, k0, km); k0 = km; return r != null && r >= 0 && r < 1500 ? r : null; };
     (z.kroki || []).forEach(k => { const km = kmN(k.km), prz = mn(k.czas), r0 = o(km);
       if (k.t === 'praca') (k.zl || []).forEach((r, j) => { const od = mn(r.od) != null ? mn(r.od) : (j ? null : prz), d = mn(r.do);
         l.push({ co: TYP[r.typ] || 'Serwis', dokad: k.gdzie, nr: r.bez ? 'bez raportu' : nrOk(r.nr) ? r.nr : '', pl: 1, m: k.id, wy: j ? null : wy, prz: j ? null : prz, od: od, do: d, km: km, o: j ? null : r0, not: '' }); if (d != null) wy = d; });
       else { const d = mn(k.wyjazd); l.push({ co: 'Zajazd', dokad: k.rodz || 'Inne', nr: '', pl: 0, m: k.id, wy: wy, prz: prz, od: prz, do: d, km: km, o: r0, not: k.opis || '' }); wy = d != null ? d : prz; } });
     const p = z.powrot || {}, km = kmN(p.km), prz = mn(p.czas);
     if (prz != null || km != null) l.push({ co: 'Powrót', dokad: 'Dom', nr: '', pl: -1, wy: mn(p.wyjazd) != null ? mn(p.wyjazd) : wy, prz: prz, km: km, o: o(km), not: '' });
+    (z.pryw || []).forEach(q => l.push({ co: 'Prywatny', dokad: q.co || 'Wyjazd prywatny', nr: '', pl: 2, m: q.id, wy: mn(q.czas), prz: mn(q.powrot), od: null, do: null, km: kmN(q.km1), o: prKm(q), not: '' }));
     return l;
   }
   function dni(od, doo) {
@@ -361,7 +428,7 @@
     const st = {}; pr.forEach(p => { if (p.d >= od && p.d <= doo && !m[p.d]) (st[p.d] = st[p.d] || []).push(p); });
     Object.keys(st).forEach(d => { const l = st[d].sort((a, b) => a.st - b.st);
       m[d] = { d: d, app: 0, uw: '', km0: null, wy: l[0].wy, do: l[l.length - 1].ko, l: l.map(p => { const n = p.km ? licz.find(x => x > p.km) : null, a = String(p.nr).match(/\/(\d\d)\/0*(\d+)$/);
-        return { co: p.montaz ? 'Montaż' : p.p ? 'Przegląd' : 'Serwis', dokad: skrot(p.firma) + (p.miejsce ? (p.firma ? ' · ' : '') + p.miejsce : ''), nr: a ? +a[1] + '/' + a[2] : '', pl: 1, m: p.firma + p.miejsce, wy: p.wy, prz: null, od: p.st, do: p.ko, km: p.km || null, o: n && n - p.km < 1500 && l.findIndex(x => x.km === p.km) === l.indexOf(p) ? n - p.km : null, not: '' }; }) }; });
+        return { co: p.montaz ? 'Montaż' : p.p ? 'Przegląd' : 'Serwis', dokad: skrot(p.firma) + (p.miejsce ? (p.firma ? ' · ' : '') + p.miejsce : ''), nr: a ? +a[1] + '/' + a[2] : '', pl: 1, m: p.firma + p.miejsce, wy: p.wy, prz: null, od: p.st, do: p.ko, km: p.km || null, o: n && n - p.km < 1500 && l.findIndex(x => x.km === p.km) === l.indexOf(p) ? Math.max(0, n - p.km - prLista(p.km, n)) : null, not: '' }; }) }; });
     return Object.keys(m).sort().reverse().map(k => m[k]);
   }
   const suma = (l, f) => l.reduce((a, x) => a + (f(x) || 0), 0);
@@ -382,20 +449,20 @@
   }
   function widokP() {
     setTimeout(dociagnij, 50);
-    const z = zakres(), l = dni(z[0], z[1]), w = [].concat(...l.map(d => d.l)), zaj = w.filter(x => x.pl === 0);
+    const z = zakres(), l = dni(z[0], z[1]), w = [].concat(...l.map(d => d.l)), zaj = w.filter(x => x.pl === 0), kmP = suma(w.filter(x => x.pl === 2), x => x.o), sl = x => x.pl === 2 ? 0 : x.o; prPobierz();
     const okr = [['dzis', 'Dziś'], ['tydz', 'Tydzień'], ['mies', 'Miesiąc'], ['daty', 'Daty']];
     let h = '<div class="phead"><button class="ib" aria-label="Wróć" onclick="go(\'dzis\')">' + I('back') + '</button><div><b>Przejazdy</b><span>' + dt(z[0]) + (z[0] === z[1] ? '' : ' – ' + dt(z[1])) + '</span></div></div>' +
       '<div class="seg">' + okr.map(o => '<button class="' + (S.okres === o[0] ? 'on' : '') + '" onclick="nsOkres(\'' + o[0] + '\')">' + o[1] + '</button>').join('') + '</div>' +
       (S.okres === 'daty' ? '<div class="nt-2 ns-k"><div><label>Od</label><input class="as-in" type="date" value="' + z[0] + '" onchange="nsZakres(\'od\',this.value)"></div><div><label>Do</label><input class="as-in" type="date" value="' + z[1] + '" onchange="nsZakres(\'doo\',this.value)"></div></div>' : '');
-    if (!l.length) return h + '<div class="empty">Brak przejazdów w tym okresie</div>';
-    h += '<div class="card"><div class="kpi ns-kpi"><div><b>' + lic(suma(w, x => x.o)) + '</b><span>km</span></div><div><b>' + godz(suma(w.filter(x => x.pl === 1), dl)).replace(' h', '') + '</b><span>praca, h</span></div>' +
-      '<div><b>' + suma(l, obiekty) + '</b><span>obiekty</span></div><div><b>' + zaj.length + '</b><span>zajazdy' + (suma(zaj, dl) ? ' · ' + godz(suma(zaj, dl)) : '') + '</span></div></div>' +
-      '<button class="btn2" id="nsXl" onclick="nsExcel()">' + I('doc', 1) + 'Pobierz Excel</button></div>';
-    return h + l.map(d => '<div class="card ns-dz"><h3' + (d.app ? ' onclick="notesOtworz(\'' + d.d + '\')"' : '') + '>' + esc(new Date(d.d + 'T12:00').toLocaleDateString('pl-PL', { weekday: 'short' }) + ' ' + d.d.slice(8) + '.' + d.d.slice(5, 7)) + (d.app ? I('edit', 1) : '') + '<span class="mute">' + [d.wy != null && d.do != null ? hm(d.wy) + '–' + hm(d.do) : '', suma(d.l, x => x.o) ? suma(d.l, x => x.o) + ' km' : ''].filter(Boolean).join(' · ') + '</span></h3>' +
-      d.l.map(x => '<div class="row"><span class="ns-kr' + (x.pl === 1 ? ' p' : x.pl === 0 ? ' z' : '') + '"></span><div class="g"><b>' + esc(x.dokad) + '</b> <span class="mute">' + esc([x.pl === -1 ? '' : x.co, x.nr].filter(Boolean).join(' ')) + '</span>' +
+    if (!l.length) return h + '<div class="empty">Brak przejazdów w tym okresie</div>' + prKarta();
+    h += '<div class="card"><div class="kpi ns-kpi"><div><b>' + lic(suma(w, sl)) + '</b><span>km' + (kmP ? ' służbowe' : '') + '</span></div><div><b>' + godz(suma(w.filter(x => x.pl === 1), dl)).replace(' h', '') + '</b><span>praca, h</span></div>' +
+      '<div><b>' + suma(l, obiekty) + '</b><span>obiekty</span></div><div><b>' + zaj.length + '</b><span>zajazdy' + (suma(zaj, dl) ? ' · ' + godz(suma(zaj, dl)) : '') + '</span></div>' + (kmP ? '<div><b>' + lic(kmP) + '</b><span>km prywatne</span></div>' : '') + '</div>' +
+      '<button class="btn2" id="nsXl" onclick="nsExcel()">' + I('doc', 1) + 'Pobierz Excel</button></div>' + prKarta();
+    return h + l.map(d => '<div class="card ns-dz"><h3' + (d.app ? ' onclick="notesOtworz(\'' + d.d + '\')"' : '') + '>' + esc(new Date(d.d + 'T12:00').toLocaleDateString('pl-PL', { weekday: 'short' }) + ' ' + d.d.slice(8) + '.' + d.d.slice(5, 7)) + (d.app ? I('edit', 1) : '') + '<span class="mute">' + [d.wy != null && d.do != null ? hm(d.wy) + '–' + hm(d.do) : '', suma(d.l, sl) ? suma(d.l, sl) + ' km' : ''].filter(Boolean).join(' · ') + '</span></h3>' +
+      d.l.map(x => '<div class="row"><span class="ns-kr' + (x.pl === 1 ? ' p' : x.pl === 0 ? ' z' : x.pl === 2 ? ' v' : '') + '"></span><div class="g"><b>' + esc(x.dokad) + '</b> <span class="mute">' + esc([x.pl === -1 || x.pl === 2 ? '' : x.co, x.nr].filter(Boolean).join(' ')) + '</span>' +
         '<div class="mute">' + esc([x.wy != null ? 'wyjazd ' + hm(x.wy) : '', x.prz != null && x.prz !== x.od ? 'przyjazd ' + hm(x.prz) : '', x.od != null ? hm(x.od) + (x.do != null ? '–' + hm(x.do) : '') : '', x.not].filter(Boolean).join(' · ')) + '</div></div>' + (x.o != null ? '<span class="mute">' + x.o + ' km</span>' : '') + '</div>').join('') +
       (d.uw ? '<div class="note">' + esc(d.uw) + '</div>' : '') + '</div>').join('') +
-      '<div class="note" style="margin-bottom:18px"><span class="ns-kr p"></span> płatne &nbsp; <span class="ns-kr z"></span> niepłatny zajazd' + (l.some(d => !d.app) ? '<br>Dni bez ołówka są z tabeli prac: bez zajazdów i godziny powrotu, km razem z powrotem.' : '') + '</div>';
+      '<div class="note" style="margin-bottom:18px"><span class="ns-kr p"></span> płatne &nbsp; <span class="ns-kr z"></span> niepłatny zajazd' + (kmP ? ' &nbsp; <span class="ns-kr v"></span> prywatny' : '') + (l.some(d => !d.app) ? '<br>Dni bez ołówka są z tabeli prac: bez zajazdów i godziny powrotu, km razem z powrotem.' : '') + '</div>';
   }
 
   function xlsxLib() { return window.XLSX ? Promise.resolve() : new Promise((ok, nie) => { const s = document.createElement('script'); s.src = 'xlsx.mini.min.js'; s.onload = ok; s.onerror = () => nie(new Error('nie wczytano modułu Excela')); document.head.appendChild(s); }); }
@@ -405,10 +472,10 @@
       const g = m => m == null ? '' : { t: 'n', v: m / 1440, z: 'h:mm' }, n = v => v == null ? '' : v;
       const A = [['Data', 'Co', 'Dokąd', 'Nr zlecenia', 'Płatne', 'Wyjazd', 'Przyjazd', 'Od', 'Do', 'Licznik', 'Km', 'Notatka']];
       l.forEach(d => { const dd = { t: 'n', v: Math.round(Date.UTC(+d.d.slice(0, 4), +d.d.slice(5, 7) - 1, +d.d.slice(8)) / 864e5) + 25569, z: 'dd.mm.yyyy' };
-        d.l.forEach((x, i) => A.push([dd, x.co, x.dokad, x.nr, x.pl === 1 ? 'tak' : x.pl === 0 ? 'nie' : '', g(x.wy), g(x.prz), g(x.od), g(x.do), n(x.km), n(x.o), [x.not, i ? '' : d.uw].filter(Boolean).join('; ')])); });
-      const ws = XLSX.utils.aoa_to_sheet(A), ost = A.length;
-      ws['!cols'] = [11, 11, 28, 12, 7, 8, 9, 7, 7, 9, 7, 30].map(w => ({ wch: w })); ws['!autofilter'] = { ref: 'A1:L' + ost };
-      XLSX.utils.sheet_add_aoa(ws, [['Razem', '', '', '', '', '', '', '', '', '', { t: 'n', v: suma([].concat(...l.map(d => d.l)), x => x.o), f: 'SUM(K2:K' + ost + ')' }, '']], { origin: -1 });
+        d.l.forEach((x, i) => A.push([dd, x.co, x.dokad, x.nr, x.pl === 1 ? 'tak' : x.pl === 0 ? 'nie' : x.pl === 2 ? 'prywatne' : '', g(x.wy), g(x.prz), g(x.od), g(x.do), n(x.km), n(x.o), [x.not, i ? '' : d.uw].filter(Boolean).join('; ')])); });
+      const ws = XLSX.utils.aoa_to_sheet(A), ost = A.length, W = [].concat(...l.map(d => d.l));
+      ws['!cols'] = [15, 11, 28, 12, 7, 8, 9, 7, 7, 9, 7, 30].map(w => ({ wch: w })); ws['!autofilter'] = { ref: 'A1:L' + ost };
+      XLSX.utils.sheet_add_aoa(ws, [['Razem służbowe', '', '', '', '', '', '', '', '', '', { t: 'n', v: suma(W, x => x.pl === 2 ? 0 : x.o), f: 'SUM(K2:K' + ost + ')-SUMIF(E2:E' + ost + ',"prywatne",K2:K' + ost + ')' }, '']].concat(W.some(x => x.pl === 2) ? [['Razem prywatne', '', '', '', '', '', '', '', '', '', { t: 'n', v: suma(W, x => x.pl === 2 ? x.o : 0), f: 'SUMIF(E2:E' + ost + ',"prywatne",K2:K' + ost + ')' }, '']] : []), { origin: -1 });
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Przejazdy');
       const u = URL.createObjectURL(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), a = document.createElement('a');
       a.href = u; a.download = 'Przejazdy_' + z[0] + '_' + z[1] + '.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 8000);
@@ -432,7 +499,7 @@
     '.ns-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px} .ns-2 button{justify-content:center;min-height:48px;font-size:16px} .ns-2k{margin:4px 0 0} .ns-zap{width:100%;min-height:54px} .ns-zap:disabled{opacity:.5}' +
     '.ns-prz{margin-left:auto;flex:none} .ns-d{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px} .ns-d .ib:disabled{opacity:.3} .ns-n svg{transform:rotate(180deg)}' +
     '.ns-d label{position:relative;flex:1;text-align:center;font-size:18px;font-weight:700} .ns-d label::first-letter{text-transform:uppercase} .ns-d input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0}' +
-    '.ns-kpi b{font-size:22px} .ns-kpi>div{min-width:60px!important} .ns-dz h3 .mute{margin-left:auto;font-weight:500;font-size:14px;text-align:right} .ns-kr{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--fill);flex:none} .ns-kr.p{background:var(--grn)} .ns-kr.z{background:var(--org)}' +
+    '.ns-kpi b{font-size:22px} .ns-kpi>div{min-width:60px!important} .ns-dz h3 .mute{margin-left:auto;font-weight:500;font-size:14px;text-align:right} .ns-kr{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--fill);flex:none} .ns-kr.p{background:var(--grn)} .ns-kr.z{background:var(--org)} .ns-kr.v{background:var(--c2)} .ns-pr{box-shadow:inset 3px 0 0 var(--c2),var(--sh)} .ns-prd{width:100%;justify-content:center;min-height:48px;font-size:16px;margin:0 0 14px} .ns-pal{display:flex;align-items:baseline;gap:8px;margin:2px 0 6px} .ns-pal b{font-size:26px} .ns-pf{display:flex;align-items:center;gap:8px;margin-top:8px} .ns-pf input{flex:1;min-width:0} .ns-pf button{flex:none}' +
     '@media(min-width:760px){.ns-k .nt-2{gap:14px}}';
   document.head.appendChild(css);
 })();

@@ -365,6 +365,11 @@
       case 'przejazdy': { let P; try { P = JSON.parse(sessionStorage.getItem('demoPrzejazdy') || '{}'); } catch (e) { P = {}; }
         const l = Object.keys(P).sort().map(k => P[k]), o = l[l.length - 1], km = o && +((o.powrot || {}).km || (o.dom || {}).km || 0);
         return { ok: true, wynik: { dni: l.filter(z => (!p.od || z.data >= p.od) && (!p.do || z.data <= p.do)), ost: km ? { data: o.data, km: km } : null } }; }
+      case 'prywatne': {   // demo: wyjazdy z zapisanych dni + tankowania ze swoich
+        const W = (k, v) => { try { if (v === undefined) return JSON.parse(sessionStorage.getItem(k) || 'null'); sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
+        let t = W('demoPrTank') || []; if (p.akcja === 'tank' && !t.some(x => x.id === p.id)) t.push({ d: p.d, l: +p.l, id: p.id }); if (p.akcja === 'usunTank') t = t.filter(x => x.id !== p.id); W('demoPrTank', t); if (p.akcja === 'spal') W('demoPrSpal', +p.v);
+        const P = W('demoPrzejazdy') || {}, l = [].concat(...Object.keys(P).sort().map(d => (P[d].pryw || []).map(q => ({ d: d, km0: +q.km0, km1: +q.km1, km: q.km1 - q.km0, co: q.co || '', l100: q.l100 || null }))));
+        return { ok: true, wynik: { l: l, t: t, spal: W('demoPrSpal') } }; }
       case 'notatnikOdp': return { ok: true, wynik: { ok: true } };
       case 'popraw': return { ok: true, wynik: popraw(body) };
       case 'dokument': return { ok: true, wynik: /notes|notatnik/i.test(String(body.nazwa || '')) ? notes() : dokument() };
