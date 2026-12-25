@@ -1,6 +1,7 @@
 /* Dziennik (dawniej Notes) – strona dnia zamiast papierowego notesu + „Moje przejazdy” (25.12.2026, Ogony p. 150).
  * MODULY.notes: wyjazd z domu → miejsca (praca / niepłatny zajazd) → powrót. Szkic zapisuje się w telefonie po każdej zmianie (LS „notesDni”),
  *   „Zapisz dzień” → api=notatnikDzien (ZzNotatnikReczny.gs): prace idą do premii jak ze zdjęcia, zajazdy tylko do arkusza „Przejazdy”.
+ *   Kilometry zajazdów SĄ w premii: Kalendarz liczy różnicę liczników między pracami i odejmuje tylko „Prywatne” (zasada Wasyla 25.12.2026).
  *   Zapisany dzień można otworzyć i poprawić – serwer zmienia te same wiersze.
  * MODULY.przejazdy: podsumowanie za dowolny okres. Dni bez strony w aplikacji (stare, ze zdjęć) składane z D.prace – bez zajazdów i godziny powrotu.
  * Licznik rano = ostatni licznik z poprzedniego dnia. Godziny co 15 minut. Ładowany po notatnik.js.
@@ -256,7 +257,7 @@
   function krok(k, i) {
     const gora = i ? '<button class="ib ns-g" aria-label="Przesuń wyżej" onclick="nsGora(' + i + ')">' + I('back') + '</button>' : '';
     const kosz = gora + '<button class="ib" aria-label="Usuń to miejsce" onclick="nsUsun(' + i + ')">' + I('trash') + '</button>', b = 'kroki.' + i;
-    if (k.t === 'zajazd') return '<div class="card ns-k ns-zaj" id="nsK' + i + '"><div class="ns-h"><b>' + (i + 1) + '. Zajazd</b><span class="pill">niepłatny</span>' + kosz + '</div>' +
+    if (k.t === 'zajazd') return '<div class="card ns-k ns-zaj" id="nsK' + i + '"><div class="ns-h"><b>' + (i + 1) + '. Zajazd</b><span class="pill">tylko km</span>' + kosz + '</div>' +
       '<div class="ns-f">' + rodzaje(k).map(r => pil(k.rodz === r, r, "nsRodz(" + i + ",'" + jsq(r) + "')")).join('') + '</div>' +
       '<div class="nt-2">' + fCzas(b + '.czas', 'Przyjazd') + fCzas(b + '.wyjazd', 'Wyjazd') + '</div>' +
       '<div class="nt-2">' + fKm(b + '.km', 'Licznik') + fTxt(b + '.opis', 'Co tam', 'np. śruby') + '</div></div>';
@@ -307,7 +308,7 @@
       z.pryw.map(prywatny).join('') + (prJest() ? '<button class="btn2 ns-prd" onclick="nsPrDodaj()">' + I('plus', 1) + 'Wyjazd prywatny</button>' : '') +
       '<button class="btn ns-zap" id="nsZap" onclick="nsZapisz()"' + (S.wysyla || z.wys || pusty(z) ? ' disabled' : '') + '>' + przycisk() + '</button>' +
       '<button class="ns-dod ns-kosz" id="nsKosz" onclick="nsSzkicUsun()"' + (jestSzkic() ? '' : ' style="display:none"') + '>' + koszTxt() + '</button>' +
-      '<div class="note" style="text-align:center;margin:8px 0 18px">Zajazdy nie idą do premii, tylko do Przejazdów.</div>' +
+      '<div class="note" style="text-align:center;margin:8px 0 18px">Zajazd: kilometry liczą się do premii, godziny nie. Poza premią są tylko wyjazdy prywatne.</div>' +
       (window.notatnikFoto ? '<div class="card nt"><h3>' + I('cal', 1) + 'Strona z papierowego notesu</h3>' + notatnikFoto() + '</div>' : '');
   }
 
@@ -369,6 +370,7 @@
       LS.set('przejazdyCache', JSON.stringify(c));
       if (prJest()) prPobierz(1);
       if (TAB === 'notes') rys();
+      if (!w.kroki.some(k => k.t === 'praca')) r.komunikaty = (r.komunikaty || []).filter(t => /⚠️/.test(t)).concat(w.kroki.length ? '✅ Dzień zapisany. Kilometry zajazdów wejdą do premii razem z następną pracą.' : '✅ Dzień zapisany w Przejazdach.');
       notatnikPoZapisie(dt(data), r); load();
     }).catch(e => { S.wysyla = false; stopka(); toast(/Nieznan/.test(e.message) ? MIEKKO : e.message + '. Szkic został w telefonie.'); });
   };
@@ -490,7 +492,7 @@
       d.l.map(x => '<div class="row"><span class="ns-kr' + (x.pl === 1 ? ' p' : x.pl === 0 ? ' z' : x.pl === 2 ? ' v' : '') + '"></span><div class="g"><b>' + esc(x.dokad) + '</b> <span class="mute">' + esc([x.pl === -1 || x.pl === 2 ? '' : x.co, x.nr].filter(Boolean).join(' ')) + '</span>' +
         '<div class="mute">' + esc([x.wy != null ? 'wyjazd ' + hm(x.wy) : '', x.prz != null && x.prz !== x.od ? 'przyjazd ' + hm(x.prz) : '', x.od != null ? hm(x.od) + (x.do != null ? '–' + hm(x.do) : '') : '', x.not].filter(Boolean).join(' · ')) + '</div></div>' + (x.o != null ? '<span class="mute">' + x.o + ' km</span>' : '') + '</div>').join('') +
       (d.uw ? '<div class="note">' + esc(d.uw) + '</div>' : '') + '</div>').join('') +
-      '<div class="note" style="margin-bottom:18px"><span class="ns-kr p"></span> płatne &nbsp; <span class="ns-kr z"></span> niepłatny zajazd' + (kmP ? ' &nbsp; <span class="ns-kr v"></span> prywatny' : '') + (l.some(d => !d.app) ? '<br>Dni bez ołówka są z tabeli prac: bez zajazdów i godziny powrotu, km razem z powrotem.' : '') + '</div>';
+      '<div class="note" style="margin-bottom:18px"><span class="ns-kr p"></span> płatne &nbsp; <span class="ns-kr z"></span> zajazd: tylko km' + (kmP ? ' &nbsp; <span class="ns-kr v"></span> prywatny' : '') + (l.some(d => !d.app) ? '<br>Dni bez ołówka są z tabeli prac: bez zajazdów i godziny powrotu, km razem z powrotem.' : '') + '</div>';
   }
 
   function xlsxLib() { return window.XLSX ? Promise.resolve() : new Promise((ok, nie) => { const s = document.createElement('script'); s.src = 'xlsx.mini.min.js'; s.onload = ok; s.onerror = () => nie(new Error('nie wczytano modułu Excela')); document.head.appendChild(s); }); }
@@ -500,7 +502,7 @@
       const g = m => m == null ? '' : { t: 'n', v: m / 1440, z: 'h:mm' }, n = v => v == null ? '' : v;
       const A = [['Data', 'Co', 'Dokąd', 'Nr zlecenia', 'Płatne', 'Wyjazd', 'Przyjazd', 'Od', 'Do', 'Licznik', 'Km', 'Notatka']];
       l.forEach(d => { const dd = { t: 'n', v: Math.round(Date.UTC(+d.d.slice(0, 4), +d.d.slice(5, 7) - 1, +d.d.slice(8)) / 864e5) + 25569, z: 'dd.mm.yyyy' };
-        d.l.forEach((x, i) => A.push([dd, x.co, x.dokad, x.nr, x.pl === 1 ? 'tak' : x.pl === 0 ? 'nie' : x.pl === 2 ? 'prywatne' : '', g(x.wy), g(x.prz), g(x.od), g(x.do), n(x.km), n(x.o), [x.not, i ? '' : d.uw].filter(Boolean).join('; ')])); });
+        d.l.forEach((x, i) => A.push([dd, x.co, x.dokad, x.nr, x.pl === 1 ? 'tak' : x.pl === 0 ? 'tylko km' : x.pl === 2 ? 'prywatne' : '', g(x.wy), g(x.prz), g(x.od), g(x.do), n(x.km), n(x.o), [x.not, i ? '' : d.uw].filter(Boolean).join('; ')])); });
       const ws = XLSX.utils.aoa_to_sheet(A), ost = A.length, W = [].concat(...l.map(d => d.l));
       ws['!cols'] = [15, 11, 28, 12, 7, 8, 9, 7, 7, 9, 7, 30].map(w => ({ wch: w })); ws['!autofilter'] = { ref: 'A1:L' + ost };
       XLSX.utils.sheet_add_aoa(ws, [['Razem służbowe', '', '', '', '', '', '', '', '', '', { t: 'n', v: suma(W, x => x.pl === 2 ? 0 : x.o), f: 'SUM(K2:K' + ost + ')-SUMIF(E2:E' + ost + ',"prywatne",K2:K' + ost + ')' }, '']].concat(W.some(x => x.pl === 2) ? [['Razem prywatne', '', '', '', '', '', '', '', '', '', { t: 'n', v: suma(W, x => x.pl === 2 ? x.o : 0), f: 'SUMIF(E2:E' + ost + ',"prywatne",K2:K' + ost + ')' }, '']] : []), { origin: -1 });
