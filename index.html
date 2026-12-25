@@ -511,6 +511,7 @@
 <script src="listaprz.js"></script>
 <script src="sms.js"></script>
 <script src="notatnik.js"></script>
+<script src="notes.js"></script>
 <script src="powiadomienia.js"></script>
 <script src="funkcje.js"></script>
 <script src="zamow.js"></script>
@@ -685,7 +686,7 @@ function load() {
       if (!D) document.getElementById('main').innerHTML = '<div class="card">' + I('alert') + ' ' + esc(e.message) + '<div class="mute">Sprawdź internet i odśwież.</div></div>'; else toast('Nie udało się odświeżyć'); });
 }
 function nav() {
-  const akt = WIECEJ[TAB] ? 'wiecej' : TAB === 'przeglad' ? 'przeglady' : TAB;
+  const akt = WIECEJ[TAB] ? 'wiecej' : TAB === 'notes' || TAB === 'przejazdy' ? 'dzis' : TAB === 'przeglad' ? 'przeglady' : TAB;
   const n = document.getElementById('nav');
   if (!n.children.length) n.innerHTML = '<i class="lens"></i>' + TABS.map(([id, ic, t]) =>
     '<button data-t="' + id + '" onclick="go(\'' + id + '\')">' + I(ic) + '<span>' + t + '</span></button>').join('');
@@ -708,6 +709,7 @@ function piszeTeraz() {
   const a = document.activeElement;
   if (!a || !a.closest || !a.closest('#main')) return false;
   if (a.tagName === 'TEXTAREA' || a.isContentEditable) return true;
+  if (TAB === 'notes' && a.tagName === 'INPUT') return true;   // otwarty zegar / kalendarz nie może zniknąć przy odświeżeniu w tle
   return a.tagName === 'INPUT' && !/^(button|checkbox|radio|file|submit|reset|range|color|date|time|month|week|datetime-local|image)$/i.test(a.type || 'text');
 }
 function renderTlo(anim) { if (piszeTeraz()) { ODLOZ = true; return; } ANIM = !!anim; render(); }
@@ -1259,7 +1261,7 @@ function wiecej() {
     '<button onclick="smsUstaw()"><div class="ch">' + I('phone') + '</div><b>SMS z WebCon</b><span>MacroDroid → zlecenia</span></button>' +
     k('wykresy', 'chart', 'Wykresy', 'szczotki, zaliczka, zadania') +
     '<button onclick="window.open(\'' + jsq(D.arkusz) + '\',\'_blank\')"><div class="ch">' + I('doc') + '</div><b>Tabela</b><span>arkusz z danymi</span></button>' +
-    '<button onclick="go(\'ustawienia\')"><div class="ch">' + I('suwaki') + '</div><b>Ustawienia</b><span>wygląd, zachowanie, moje dane' + (document.documentElement.classList.contains('lekki') ? ' · tryb lekki' : '') + ' · v148</span></button>' +
+    '<button onclick="go(\'ustawienia\')"><div class="ch">' + I('suwaki') + '</div><b>Ustawienia</b><span>wygląd, zachowanie, moje dane' + (document.documentElement.classList.contains('lekki') ? ' · tryb lekki' : '') + ' · v151</span></button>' +
     '</div>';
 }
 // 16.11.2026: pierścienie i mruganie można wyłączyć (słabszy tablet, oszczędzanie baterii)

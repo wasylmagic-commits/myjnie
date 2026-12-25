@@ -15,17 +15,17 @@
   const hm = t => { const m = String(t || '').match(/(\d{1,2})[:.](\d{2})/); return m ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
   const FLAGI = [['AWK', 'AWK'], ['U', 'uruchom.'], ['BN', 'bez nadg.']];
 
-  // ---- karta na Dziś ----
+  // ---- karta na Dziś ---- (25.12.2026: strona dnia jest w notes.js, zdjęcie przeniesione do środka; stary bot → karta jak dawniej)
+  window.notatnikFoto = () => (ST.trwa ? '<div class="nt-dwa"><label class="btn nt-foto dis">' + I('cal', 1) + 'Czytam stronę…</label></div>' :
+      '<div class="nt-dwa"><label class="btn2 nt-foto"><input type="file" accept="image/*" capture="environment" hidden onchange="notatnikPlik(this)">' + I('cal', 1) + 'Zrób zdjęcie</label>' +
+      '<label class="btn2 nt-foto"><input type="file" accept="image/*" hidden onchange="notatnikPlik(this)">' + I('plus', 1) + 'Z galerii</label></div>') +
+      '<div class="note" style="text-align:center;margin-top:6px">' + (ST.trwa ? 'zwykle 20–60 sekund, możesz zostać na tym ekranie' : 'cała strona razem z datą u góry') + '</div>';
   window.notatnikKarta = function () {
     const s = zapis();
     let h = '<div class="card nt"><h3>' + I('cal', 1) + 'Notes · dzień pracy</h3>';
     if (s.karta) h += '<div class="row nt-cz" onclick="notatnikOtworz()"><div class="g"><b>Strona z ' + esc(s.karta.data) + ' czeka</b><div class="mute">sprawdź i zapisz</div></div><span class="pill o">otwórz</span></div>';
     if (s.pyt && s.pyt.lista && s.pyt.lista.length) h += '<div class="row nt-cz" onclick="notatnikPytania()"><div class="g"><b>Pytania do dnia ' + esc(s.pyt.data || '') + '</b><div class="mute">' + s.pyt.lista.length + ' do odpowiedzi</div></div><span class="pill o">odpowiedz</span></div>';
-    h += (ST.trwa ? '<div class="nt-dwa"><label class="btn nt-foto dis">' + I('cal', 1) + 'Czytam stronę…</label></div>' :
-      '<div class="nt-dwa"><label class="btn nt-foto"><input type="file" accept="image/*" capture="environment" hidden onchange="notatnikPlik(this)">' + I('cal', 1) + 'Zrób zdjęcie</label>' +
-      '<label class="btn2 nt-foto"><input type="file" accept="image/*" hidden onchange="notatnikPlik(this)">' + I('plus', 1) + 'Z galerii</label></div>') +
-      '<div class="note" style="text-align:center;margin-top:6px">' + (ST.trwa ? 'zwykle 20–60 sekund, możesz zostać na tym ekranie' : 'cała strona razem z datą u góry') + '</div></div>';
-    return h;
+    return h + (window.notesJest && notesJest() ? notesKarta() : notatnikFoto()) + '</div>';
   };
 
   // zdjęcie zmniejszone do 1800 px – tak samo jak w Wydatkach
@@ -167,6 +167,12 @@
     if (s.pyt && s.pyt.lista && s.pyt.lista.length) return notatnikPytania(kom);
     toast(kom.length ? kom[0].replace(/\s+/g, ' ').slice(0, 90) : 'Dzień ' + data + ' zapisany');
   }
+
+  // dzień zapisany ze strony Notes (notes.js) – te same komunikaty i pytania co po zdjęciu
+  window.notatnikPoZapisie = function (data, r) {
+    const s = zapis(); if ((r.pytania || []).length) s.pyt = { data: data, lista: r.pytania }; zachowaj(s);
+    wynik(data, (r.komunikaty || []).filter(t => /⚠️/.test(t)).concat((r.komunikaty || []).filter(t => !/⚠️/.test(t))));
+  };
 
   window.notatnikPytania = function (kom) {
     const p = zapis().pyt; if (!p || !p.lista || !p.lista.length) return arkZamknij();

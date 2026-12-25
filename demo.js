@@ -355,6 +355,13 @@
       case 'odrzuc': { const x = S.prace.find(y => y.nr === p.nr); if (x) x.status = p.cofnij === '1' ? 'zlecenie' : 'anulowane'; return { ok: true, wynik: true }; }
       case 'notatnikZapisz': return { ok: true, wynik: p.tak === '1' ? { zapisane: true, komunikaty: ['Zapisano dzień pracy (demo): 2 prace, koniec dnia 14:20.'], pytania: [] } : { anulowane: true } };
       case 'bezRaportu': { const x = S.prace.find(y => y.nr === p.nr); if (!x) return { ok: false, blad: 'Nie znalazłem zlecenia' }; x.status = p.cofnij === '1' ? 'czeka_na_raport' : 'gotowe'; return { ok: true, wynik: { nr: p.nr, status: x.status } }; }
+      case 'notatnikDzien': {   // 25.12.2026: strona Notes (notes.js)
+        let P; try { P = JSON.parse(sessionStorage.getItem('demoPrzejazdy') || '{}'); } catch (e) { P = {}; }
+        const z = JSON.parse(p.dzien || '{}'); P[z.data] = z; try { sessionStorage.setItem('demoPrzejazdy', JSON.stringify(P)); } catch (e) { /* pełne */ }
+        return { ok: true, wynik: { zapisane: true, komunikaty: ['Zapisano dzień (demo)'], pytania: [] } }; }
+      case 'przejazdy': { let P; try { P = JSON.parse(sessionStorage.getItem('demoPrzejazdy') || '{}'); } catch (e) { P = {}; }
+        const l = Object.keys(P).sort().map(k => P[k]), o = l[l.length - 1], km = o && +((o.powrot || {}).km || (o.dom || {}).km || 0);
+        return { ok: true, wynik: { dni: l.filter(z => (!p.od || z.data >= p.od) && (!p.do || z.data <= p.do)), ost: km ? { data: o.data, km: km } : null } }; }
       case 'notatnikOdp': return { ok: true, wynik: { ok: true } };
       case 'popraw': return { ok: true, wynik: popraw(body) };
       case 'dokument': return { ok: true, wynik: /notes|notatnik/i.test(String(body.nazwa || '')) ? notes() : dokument() };
