@@ -355,13 +355,15 @@
   };
 
   /* ---------- karta na Dziś ---------- */
-  window.notesKarta = function () {
-    const m = szkice(), dz = dzisIso(), z = m[dz], stare = Object.keys(m).filter(k => k < dz && !m[k].wys && !pusty(m[k])).sort();
-    const n = z ? (z.kroki || []).length : 0;
-    return stare.map(k => '<div class="row nt-cz" onclick="notesOtworz(\'' + k + '\')"><div class="g"><b>' + esc(dt(k)) + ' niezapisany</b><div class="mute">szkic czeka w telefonie</div></div><span class="pill o">dokończ</span></div>').join('') +
-      '<div class="ns-2 ns-2k"><button class="btn" onclick="notesOtworz(\'' + dz + '\')">' + I('pen', 1) + 'Dziennik</button><button class="btn2" onclick="go(\'przejazdy\')">' + I('route', 1) + 'Przejazdy</button></div>' +
-      '<div class="note" style="text-align:center;margin-top:6px">' + (z && z.wys ? 'dzisiejszy dzień zapisany' : z && !pusty(z) ? 'dziś w szkicu: ' + (!n && (z.pryw || []).length ? 'wyjazd prywatny' : n ? n + (n === 1 ? ' miejsce' : n < 5 ? ' miejsca' : ' miejsc') : 'wyjazd') : 'dzisiejsza strona jeszcze pusta') + '</div>' + prNaDzis();
+  // 25.12.2026: przyciski na samej górze ekranu Dziś (nad kolumną), a w karcie niżej tylko to, co czeka
+  window.notesGora = function () {
+    if (!notesJest()) return '';
+    const m = szkice(), dz = dzisIso(), z = m[dz], stare = Object.keys(m).filter(k => k < dz && !m[k].wys && !pusty(m[k])).sort(), n = z ? (z.kroki || []).length : 0;
+    const st = z && z.wys ? 'dzień zapisany' : z && !pusty(z) ? 'szkic: ' + (!n && (z.pryw || []).length ? 'wyjazd prywatny' : n ? n + (n === 1 ? ' miejsce' : n < 5 ? ' miejsca' : ' miejsc') : 'wyjazd') : '';
+    return '<div class="ns-2 ns-2k"><button class="btn" onclick="notesOtworz(\'' + dz + '\')">' + I('pen', 1) + '<span>Dziennik' + (st ? '<small>' + st + '</small>' : '') + '</span></button><button class="btn2" onclick="go(\'przejazdy\')">' + I('route', 1) + 'Przejazdy</button></div>' +
+      stare.map(k => '<div class="card row nt-cz ns-st" onclick="notesOtworz(\'' + k + '\')"><div class="g"><b>' + esc(dt(k)) + ' niezapisany</b></div><span class="pill o">dokończ</span></div>').join('');
   };
+  window.notesKarta = () => prNaDzis();
 
   /* ================= WYJAZDY PRYWATNE I PALIWO ZE SWOICH (bot: ZzPrywatne.gs) =================
    * Do zatankowania = suma (km × l/100) − zatankowane ze swoich. Spalanie: pomiar tego auta z modułu Paliwo, a gdy go nie ma – wpisane ręcznie.
@@ -498,12 +500,12 @@
   css.textContent =
     '.ns-k label{display:block;font-size:13px;color:var(--mute);margin:4px 2px 4px} main .ns-k input.as-in{margin-bottom:8px;min-width:0;height:46px;box-sizing:border-box} .ns-k label em{font-style:normal;float:right;color:var(--mute)} .ns-k label em i{font-style:normal;color:var(--red);font-weight:600}' +
     '.ns-h{display:flex;align-items:center;gap:8px;min-height:34px} .ns-h b{font-size:17px;flex:1} .ns-h .ib{width:34px;height:34px;flex:none;color:var(--mute)} .ns-g svg{transform:rotate(90deg)}' +
-    '.ns-t{position:relative} .ns-t input::-webkit-calendar-picker-indicator{opacity:0;position:absolute;inset:0;width:100%;height:100%} main .ns-t input.as-in{position:relative;display:block}' +
-    '.ns-t button{position:absolute;right:5px;top:5px;height:36px;border:0;border-radius:11px;padding:0 10px;background:var(--acc2);color:var(--acc);font:inherit;font-size:14px;font-weight:600} .ns-t.ma button{display:none} .ns-t button.ns-e{background:var(--solid);color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)} .ns-t button[hidden]{display:none} .ns-s small{color:var(--mute);align-self:center}' +
+    '.ns-t{position:relative} .ns-t input[type=time]{-webkit-appearance:none;appearance:none;background-image:none!important} @media(pointer:coarse){.ns-t input::-webkit-calendar-picker-indicator{display:none!important;-webkit-appearance:none;background:none!important}} .ns-t input::-webkit-calendar-picker-indicator{opacity:0;position:absolute;inset:0;width:100%;height:100%} main .ns-t input.as-in{position:relative;display:block}' +
+    '.ns-t button{z-index:2;position:absolute;right:5px;top:5px;height:36px;border:0;border-radius:11px;padding:0 10px;background:linear-gradient(var(--acc2),var(--acc2)),var(--solid);color:var(--acc);font:inherit;font-size:14px;font-weight:600} .ns-t.ma button{display:none} .ns-t button.ns-e{background:var(--solid);color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)} .ns-t button[hidden]{display:none} .ns-s small{color:var(--mute);align-self:center}' +
     '.ns-f{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px} .ns-f:empty{display:none} .ns-f .pill{border:0;cursor:pointer;font-size:14px;padding:9px 12px;font-family:inherit} .ns-f .pill.on{background:var(--acc);color:#fff} .ns-s .pill{background:var(--acc2);color:var(--acc)}' +
     '.ns-z+.ns-z{border-top:.5px solid var(--line);margin-top:10px;padding-top:8px} .ns-zaj{box-shadow:inset 3px 0 0 var(--mute),var(--sh)}' +
     '.ns-dod{border:0;background:none;color:var(--acc);font:inherit;font-size:15px;font-weight:600;padding:8px 0;display:flex;align-items:center;gap:5px}' +
-    '.ns-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px} .ns-2 button{justify-content:center;min-height:48px;font-size:16px} .ns-2k{margin:4px 0 0} .ns-zap{width:100%;min-height:54px} .ns-zap:disabled{opacity:.5}' +
+    '.ns-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px} .ns-2 button{justify-content:center;min-height:48px;font-size:16px} .ns-2k{margin:0 0 14px} .ns-2k small{display:block;font-size:12px;font-weight:500;line-height:1.1;opacity:.85} .ns-2k button{min-height:52px} .ns-st{display:flex;align-items:center;margin:0 0 14px;padding:12px 16px} .ns-zap{width:100%;min-height:54px} .ns-zap:disabled{opacity:.5}' +
     '.ns-prz{margin-left:auto;flex:none} .ns-d{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px} .ns-d .ib:disabled{opacity:.3} .ns-n svg{transform:rotate(180deg)}' +
     '.ns-d label{position:relative;flex:1;text-align:center;font-size:18px;font-weight:700} .ns-d label::first-letter{text-transform:uppercase} .ns-d input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0}' +
     '.ns-kpi b{font-size:22px} .ns-kpi>div{min-width:60px!important} .ns-dz h3 .mute{margin-left:auto;font-weight:500;font-size:14px;text-align:right} .ns-kr{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--fill);flex:none} .ns-kr.p{background:var(--grn)} .ns-kr.z{background:var(--org)} .ns-kr.v{background:var(--c2)} .ns-pr{box-shadow:inset 3px 0 0 var(--c2),var(--sh)} .ns-prd{width:100%;justify-content:center;min-height:48px;font-size:16px;margin:0 0 14px} .ns-pal{display:flex;align-items:baseline;gap:8px;margin:2px 0 6px} .ns-pal b{font-size:26px} .ns-pf{display:flex;align-items:center;gap:8px;margin-top:8px} .ns-pf input{flex:1;min-width:0} .ns-pf button{flex:none}' +

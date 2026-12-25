@@ -22,10 +22,11 @@
       '<div class="note" style="text-align:center;margin-top:6px">' + (ST.trwa ? 'zwykle 20–60 sekund, możesz zostać na tym ekranie' : 'cała strona razem z datą u góry') + '</div>';
   window.notatnikKarta = function () {
     const s = zapis();
-    let h = '<div class="card nt"><h3>' + I('cal', 1) + (window.notesJest && notesJest() ? 'Dziennik' : 'Notes · dzień pracy') + '</h3>';
+    const nowy = !!(window.notesJest && notesJest()); let h = '';
     if (s.karta) h += '<div class="row nt-cz" onclick="notatnikOtworz()"><div class="g"><b>Strona z ' + esc(s.karta.data) + ' czeka</b><div class="mute">sprawdź i zapisz</div></div><span class="pill o">otwórz</span></div>';
     if (s.pyt && s.pyt.lista && s.pyt.lista.length) h += '<div class="row nt-cz" onclick="notatnikPytania()"><div class="g"><b>Pytania do dnia ' + esc(s.pyt.data || '') + '</b><div class="mute">' + s.pyt.lista.length + ' do odpowiedzi</div></div><span class="pill o">odpowiedz</span></div>';
-    return h + (window.notesJest && notesJest() ? notesKarta() : notatnikFoto()) + '</div>';
+    h += nowy ? notesKarta() : notatnikFoto();   // przyciski Dziennika są na górze ekranu (notesGora)
+    return h ? '<div class="card nt"><h3>' + I('cal', 1) + (nowy ? 'Dziennik' : 'Notes · dzień pracy') + '</h3>' + h + '</div>' : '';
   };
 
   // zdjęcie zmniejszone do 1800 px – tak samo jak w Wydatkach
