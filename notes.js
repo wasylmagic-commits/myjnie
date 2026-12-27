@@ -312,6 +312,20 @@
       const e = document.getElementById('nsS' + i); if (e && PODP.length) e.innerHTML = '<small>Jesteś przy:</small>' + sugPil(i);
     }).catch(() => {});
   }
+  // pinezka w karcie miejsca (27.12.2026): jedno dotknięcie zapisuje, że ta stacja jest tutaj
+  window.nsPin = i => { const k = S.z.kroki[i]; if (!k) return;
+    const z = gdzieK(k);
+    if (!z) { miejscaOtworz(); const q = document.getElementById('mjQ'); if (q && k.gdzie) { q.value = k.gdzie; mjRys(); } return; }   // stacji nie rozpoznaję – zwykłe okno z wpisaną nazwą
+    toast('Szukam położenia…');
+    miejscaGps().then(g => {
+      if (g.acc > 100) return toastAkcja('Słaby GPS (ok. ' + g.acc + ' m). Wyjdź na zewnątrz.', 'Jeszcze raz', () => nsPin(i));
+      const zapisz = () => { miejscaPunkt(z.n, g.ll, z.wlasne);
+        const t = 'Położenie ' + skrot(z.n) + ' zapisane (ok. ' + g.acc + ' m).';
+        if (z.ll) toastAkcja(t, 'Cofnij', () => miejscaPunkt(z.n, z.ll, z.wlasne)); else toast(t); };
+      const m = z.ll ? miejscaM(g.ll, z.ll) : 0;
+      if (m > 1000) toastAkcja(skrot(z.n) + ' jest na mapie ' + miejscaOdl(m) + ' stąd. Przenieść tutaj?', 'Tak', zapisz); else zapisz();
+    }).catch(e => toast(e.message));
+  };
   window.nsKm = e => { const v = e.value.replace(/\D/g, ''); if (v !== e.value) e.value = v; wstaw(e.dataset.p, v); if (e.dataset.p === 'dom.km') S.z.domAuto = 0; const m = e.dataset.p.match(/^kroki\.(\d+)/); if (m) delete S.z.kroki[+m[1]].kmS; if (/^pryw/.test(e.dataset.p)) prPole(+e.dataset.p.split('.')[1]); e.closest('.ns-t').classList.toggle('ma', !!v); zmiana(); odswKm(); };
   window.nsTxt = e => { wstaw(e.dataset.p, e.value); e.closest('.ns-t').classList.toggle('ma', maTxt(e.value)); zmiana(); };
 
@@ -387,7 +401,7 @@
       '<div class="nt-2">' + fCzas(b + '.czas', 'Przyjazd') + fCzas(b + '.wyjazd', 'Wyjazd') + '</div>' +
       '<div class="nt-2">' + fKm(b + '.km', 'Licznik') + fTxt(b + '.opis', 'Co tam', 'np. śruby') + '</div>' +
       '<button class="ns-m' + (k.prem ? ' on' : '') + '" aria-pressed="' + !!k.prem + '" onclick="nsPrem(' + i + ')">' + (k.prem ? '✓ godziny liczą się do premii' : 'licz też godziny do premii') + '</button></div>';
-    return '<div class="card ns-k" id="nsK' + i + '"><div class="ns-h"><b>' + (i + 1) + '. Praca</b>' + kosz + '</div>' +
+    return '<div class="card ns-k" id="nsK' + i + '"><div class="ns-h"><b>' + (i + 1) + '. Praca</b>' + (window.miejscaJest && miejscaJest() ? '<button class="ib ns-pin" aria-label="Zapisz położenie tej stacji" onclick="nsPin(' + i + ')">' + I('pin') + '</button>' : '') + kosz + '</div>' +
       '<label>Dokąd (SP, miasto, nazwa)</label><div class="ns-t' + (k.gdzie ? ' ma' : '') + '"><input class="as-in" autocomplete="off" data-p="' + b + '.gdzie" value="' + esc(k.gdzie || '') + '" placeholder="1467 albo Kościan" onfocus="nsGdzie(this,' + i + ',1)" oninput="nsGdzie(this,' + i + ')">' + krzyzyk(b + '.gdzie') + '</div>' +
       '<div class="ns-f ns-s" id="nsS' + i + '"></div>' +
       '<div class="nt-2">' + fCzas(b + '.czas', 'Przyjazd') + fKm(b + '.km', 'Licznik') + '</div>' +
@@ -662,7 +676,7 @@
   const css = document.createElement('style');
   css.textContent =
     '.ns-k label{display:block;font-size:13px;color:var(--mute);margin:4px 2px 4px} main .ns-k input.as-in{margin-bottom:8px;min-width:0;height:46px;box-sizing:border-box} .ns-k label em{font-style:normal;float:right;color:var(--mute)} .ns-k label em i{font-style:normal;color:var(--red);font-weight:600}' +
-    '.ns-h{display:flex;align-items:center;gap:8px;min-height:34px} .ns-h b{font-size:17px;flex:1} .ns-h .ib{width:34px;height:34px;flex:none;color:var(--mute)} .ns-g svg{transform:rotate(90deg)}' +
+    '.ns-h{display:flex;align-items:center;gap:8px;min-height:34px} .ns-h b{font-size:17px;flex:1} .ns-h .ib{width:34px;height:34px;flex:none;color:var(--mute)} .ns-g svg{transform:rotate(90deg)} .ns-h .ib.ns-pin{color:var(--acc)}' +
     '.ns-t{position:relative} .ns-t input[type=time]{-webkit-appearance:none;appearance:none;background-image:none!important} @media(pointer:coarse){.ns-t input::-webkit-calendar-picker-indicator{display:none!important;-webkit-appearance:none;background:none!important}} .ns-t input::-webkit-calendar-picker-indicator{opacity:0;position:absolute;inset:0;width:100%;height:100%} main .ns-t input.as-in{position:relative;display:block}' +
     '.ns-t button{z-index:2;position:absolute;right:5px;top:5px;height:36px;border:0;border-radius:11px;padding:0 10px;background:linear-gradient(var(--acc2),var(--acc2)),var(--solid);color:var(--acc);font:inherit;font-size:14px;font-weight:600} .ns-t.ma button,.ns-t button.ns-x{display:none} .ns-t.ma button.ns-x{display:block;width:40px;padding:0;font-size:22px;font-weight:400;line-height:36px;background:var(--fill);background:linear-gradient(var(--fill),var(--fill)),var(--solid);color:var(--mute)} main .ns-t.ma input.as-in{padding-right:48px} .ns-m{display:block;border:0;background:none;color:var(--mute);font:inherit;font-size:12.5px;padding:9px 2px 5px;text-decoration:underline;text-underline-offset:3px} .ns-m.on{color:var(--acc);font-weight:600;text-decoration:none} .ns-dod.ns-kosz{margin:6px auto 0;color:var(--red)} .ns-t button.ns-e{background:var(--solid);color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)} .ns-t button[hidden]{display:none} .ns-s small{color:var(--mute);align-self:center}' +
     '.ns-f{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px} .ns-f:empty{display:none} .ns-f .pill{border:0;cursor:pointer;font-size:14px;padding:9px 12px;font-family:inherit} .ns-f .pill.on{background:var(--acc);color:#fff} .ns-s .pill{background:var(--acc2);color:var(--acc)}' +
