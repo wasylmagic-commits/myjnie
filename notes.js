@@ -207,7 +207,7 @@
   function sumaDnia() {
     const z = S.z;
     const praca = z.kroki.reduce((s, k) => s + (k.t === 'praca' ? k.zl.reduce((a, r) => a + ileMn(r.od, r.do), 0) : k.prem ? ileMn(k.czas, k.wyjazd) : 0), 0);
-    const caly = ileMn(z.dom.czas, z.powrot.czas);
+    const caly = Math.max(0, ileMn(z.dom.czas, z.powrot.czas) - z.kroki.reduce((m, k) => m + (k.dom ? ileMn(k.czas, k.wyjazd) : 0), 0));
     if (!praca && !caly) return '';
     // kwota tylko dla zapisanego dnia: dodatki i progi liczy arkusz Kalendarz, nie aplikacja
     const P = typeof D !== 'undefined' && D && D.premia, x = P && P.dni && P.dni[S.data];
@@ -246,7 +246,7 @@
   // podpowiedź licznika: ostatni prawdziwy odczyt + droga między miejscami. Własne przejazdy ważniejsze od mapy.
   // Liczba po „≈” to tylko propozycja: do dnia trafia dopiero po naciśnięciu, a wieczorny licznik zawsze wpisuje człowiek.
   let SZ = {}, HIST = null, HZ = null;
-  const gdzieK = k => !window.miejscaZnajdz ? null : k.t === 'zajazd' ? (k.rodz ? miejscaZnajdz({ miejsce: k.rodz }) : null) : k.gdzie ? miejscaZnajdz(miejsceZ(k)) : null;
+  const gdzieK = k => !window.miejscaZnajdz ? null : k.dom ? miejscaDom() : k.t === 'zajazd' ? (k.rodz ? miejscaZnajdz({ miejsce: k.rodz }) : null) : k.gdzie ? miejscaZnajdz(miejsceZ(k)) : null;
   function historia() {
     const zr = srv().dni; if (HIST && HZ === zr && HIST.d === D) return HIST.h;
     const h = {}, dod = (a, b, km) => { if (a && b && a !== b && km > 0 && km < 700) { const k = [a, b].sort().join('|'); (h[k] = h[k] || []).push(km); } }, app = {};
@@ -282,7 +282,7 @@
   window.nsPrzyjmij = p => { const v = SZ[p]; if (!v) return; wpisz(p, String(v)); S.z.kroki[+p.split('.')[1]].kmS = 1; zmiana(); odswKm(); };
 
   // skutki uboczne godzin: start pracy = przyjazd, wyjazd do domu = koniec ostatniego miejsca
-  const koniecK = k => !k ? '' : k.t === 'praca' ? (k.zl.map(r => r.do).filter(Boolean).pop() || '') : (k.wyjazd || k.czas || '');
+  const koniecK = k => !k || k.dom ? '' : k.t === 'praca' ? (k.zl.map(r => r.do).filter(Boolean).pop() || '') : (k.wyjazd || k.czas || '');
   function czas(p, v) {
     const st = wez(p) || ''; if (st === v) return false;
     const m = p.match(/^kroki\.(\d+)\.(czas|wyjazd|zl\.\d+\.do)$/), ost = S.z.kroki.length - 1, byl = m && +m[1] === ost ? koniecK(S.z.kroki[ost]) : null;
@@ -374,6 +374,12 @@
   window.nsDodaj = t => { const p = S.z.powrot; if (p.wyjazd && (!p.czas || p.wyjazd === koniecK(S.z.kroki[S.z.kroki.length - 1]))) p.wyjazd = '';
     S.z.kroki.push(t === 'praca' ? { id: uid(), t: 'praca', gdzie: '', stacja: '', miejsce: '', czas: '', km: '', zl: [zlN()] } : { id: uid(), t: 'zajazd', rodz: '', opis: '', czas: '', km: '', wyjazd: '' });
     zmiana(); rys(); const e = document.getElementById('nsK' + (S.z.kroki.length - 1)); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  // przerwa w domu (dyżur): godzina i licznik powrotu przechodzą do przerwy, wieczorny „Powrót” wpisuje się na nowo
+  const przerwaJest = () => LS.get('demo') === '1' || !!(typeof D !== 'undefined' && D && Array.isArray(D.funkcje) && D.funkcje.indexOf('przerwaDom') >= 0);
+  window.nsPrzerwa = () => { const p = S.z.powrot;
+    S.z.kroki.push({ id: uid(), t: 'zajazd', dom: 1, rodz: 'Dom', opis: '', czas: p.czas || '', km: p.km || '', wyjazd: '' });
+    S.z.powrot = { wyjazd: '', czas: '', km: '' };
+    zmiana(); rys(); const e = document.getElementById('nsK' + (S.z.kroki.length - 1)); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   window.nsUsun = i => { const k = S.z.kroki.splice(i, 1)[0]; zmiana(); rys(); toastAkcja('Usunięte: ' + (k.gdzie || k.rodz || 'miejsce'), 'Cofnij', () => { S.z.kroki.splice(i, 0, k); zmiana(); if (TAB === 'notes') rys(); }); };
   window.nsGora = i => { const l = S.z.kroki; l.splice(i - 1, 0, l.splice(i, 1)[0]); zmiana(); rys(); };
   window.nsDrugi = i => { const l = S.z.kroki[i].zl; l.push(zlN(l[l.length - 1].do)); zmiana(); rys(); };
@@ -396,6 +402,9 @@
   function krok(k, i) {
     const gora = i ? '<button class="ib ns-g" aria-label="Przesuń wyżej" onclick="nsGora(' + i + ')">' + I('back') + '</button>' : '';
     const kosz = gora + '<button class="ib" aria-label="Usuń to miejsce" onclick="nsUsun(' + i + ')">' + I('trash') + '</button>', b = 'kroki.' + i;
+    if (k.dom) return '<div class="card ns-k ns-zaj" id="nsK' + i + '"><div class="ns-h"><b>' + (i + 1) + '. Przerwa w domu</b>' + kosz + '</div>' +
+      '<div class="nt-2">' + fCzas(b + '.czas', 'W domu od') + fCzas(b + '.wyjazd', 'Znowu wyjazd') + '</div>' +
+      '<div class="nt-2">' + fKm(b + '.km', 'Licznik') + '<div></div></div><div class="note">Czas w domu nie liczy się do godzin.</div></div>';
     if (k.t === 'zajazd') return '<div class="card ns-k ns-zaj" id="nsK' + i + '"><div class="ns-h"><b>' + (i + 1) + '. Zajazd</b><span class="pill">' + (k.prem ? 'km i godziny' : 'tylko km') + '</span>' + kosz + '</div>' +
       '<div class="ns-f">' + rodzaje(k).map(r => pil(k.rodz === r, r, "nsRodz(" + i + ",'" + jsq(r) + "')")).join('') + '</div>' +
       '<div class="nt-2">' + fCzas(b + '.czas', 'Przyjazd') + fCzas(b + '.wyjazd', 'Wyjazd') + '</div>' +
@@ -456,6 +465,7 @@
       '<div class="card ns-k"><div class="ns-h"><b>Wyjazd z domu</b></div><div class="nt-2">' + fCzas('dom.czas', 'Godzina') + fKm('dom.km', 'Licznik') + '</div></div>' +
       z.kroki.map(krok).join('') +
       '<div class="ns-2"><button class="btn2" onclick="nsDodaj(\'praca\')">' + I('plus', 1) + 'Praca</button><button class="btn2" onclick="nsDodaj(\'zajazd\')">' + I('plus', 1) + 'Zajazd</button></div>' +
+      (przerwaJest() && z.kroki.some(k => k.t === 'praca') ? '<button class="btn2 ns-prd" onclick="nsPrzerwa()">' + I('plus', 1) + 'Byłem w domu i jadę dalej</button>' : '') +
       '<div class="card ns-k"><div class="ns-h"><b>Powrót do domu</b></div><div class="nt-2">' + fCzas('powrot.wyjazd', 'Wyjazd') + fCzas('powrot.czas', 'W domu') + '</div>' +
       '<div class="nt-2">' + fKm('powrot.km', 'Licznik') + fTxt('uw', 'Notatka', '') + '</div></div>' +
       z.pryw.map(prywatny).join('') + (prJest() ? '<button class="btn2 ns-prd" onclick="nsPrDodaj()">' + I('plus', 1) + 'Wyjazd prywatny</button>' : '') +
