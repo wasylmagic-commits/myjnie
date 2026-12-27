@@ -73,7 +73,7 @@
     if (LS.get('notesDni') !== t) { try { localStorage.removeItem('przejazdyCache'); } catch (e) {} LS.set('notesDni', t); }
     const zle = LS.get('notesDni') !== t; if (zle && !S.zle) toast('⚠️ Pamięć telefonu pełna – szkic nie zapisał się w telefonie'); S.zle = zle;
   }
-  function zmiana() { S.z.wys = 0; delete S.z.rid; S.z.ts = Date.now(); S.z.nw = 1; S.mimo = ''; schowaj(); stopka(); zaChwile(); }
+  function zmiana() { S.z.wys = 0; delete S.z.rid; S.z.ts = Date.now(); S.z.nw = 1; S.mimo = ''; schowaj(); stopka(); odswGodz(); zaChwile(); }
 
   /* ---------- szkic w chmurze (api=szkic, ZzzNotatnikSzkic.gs): ten sam dzień w telefonie i na tablecie ----------
    * W telefonie zapis jest natychmiast; do chmury idzie po 1,5 s i przy chowaniu aplikacji. Nowszy (ts) wygrywa.
@@ -197,8 +197,35 @@
     if (e.type === 'time') { czas(p, ''); return; }
     if (/\.km\d?$/.test(p)) nsKm(e); else if (/\.gdzie$/.test(p)) nsGdzie(e, +p.split('.')[1]); else nsTxt(e);
     e.focus(); };
-  const fCzas = (p, l) => { const v = wez(p) || ''; return '<div><label>' + l + '</label><div class="ns-t' + (v ? ' ma' : '') + '"><input class="as-in" type="time" step="900" data-p="' + p + '" value="' + esc(v) + '" onchange="nsCzas(this)" onblur="nsCzas(this,1)">' +
+  const fCzas = (p, l) => { const v = wez(p) || ''; const g = /\.zl\.\d+\.do$/.test(p) ? ' <em data-g="' + p + '">' + ileTxt(p) + '</em>' : '';   // „+2:15 h” przy końcu pracy
+    return '<div><label>' + l + g + '</label><div class="ns-t' + (v ? ' ma' : '') + '"><input class="as-in" type="time" step="900" data-p="' + p + '" value="' + esc(v) + '" onchange="nsCzas(this)" onblur="nsCzas(this,1)">' +
     '<button onclick="nsTeraz(\'' + p + '\')">teraz</button>' + krzyzyk(p) + '</div></div>'; };
+  /* ---------- godziny i premia dnia (27.12.2026) ---------- */
+  const ileMn = (a, b) => { const x = mn(a), y = mn(b); return x != null && y != null && y > x ? y - x : 0; };
+  const ileTxt = p => { const m = ileMn(wez(p.replace(/do$/, 'od')), wez(p)); return m ? '+' + godz(m) : ''; };
+  const zl = x => x.toFixed(2).replace('.', ',') + ' zł';
+  function sumaDnia() {
+    const z = S.z;
+    const praca = z.kroki.reduce((s, k) => s + (k.t === 'praca' ? k.zl.reduce((a, r) => a + ileMn(r.od, r.do), 0) : k.prem ? ileMn(k.czas, k.wyjazd) : 0), 0);
+    const caly = ileMn(z.dom.czas, z.powrot.czas);
+    if (!praca && !caly) return '';
+    // kwota tylko dla zapisanego dnia: dodatki i progi liczy arkusz Kalendarz, nie aplikacja
+    const P = typeof D !== 'undefined' && D && D.premia, x = P && P.dni && P.dni[S.data];
+    let pr = '';
+    if (x && z.wys) {
+      const a = kmN(z.dom.km), b = kmN(z.powrot.km), km = a != null && b != null && b >= a ? b - a - prMiedzy(z, a, b) : x.km;
+      pr = '<button class="ns-m' + (S.kasa === S.data ? ' on' : '') + '" onclick="nsKasa()">' + (S.kasa === S.data ? 'premia za dzień: <b>' + zl(x.kwota + km * P.stawkaKm) + '</b>' : 'pokaż premię za dzień') + '</button>';
+    } else if (P && P.dni && !z.wys) pr = '<div class="note">Premia pokaże się po zapisaniu dnia.</div>';
+    return '<div class="card ns-k"><div class="ns-h"><b>Ten dzień</b></div>' +
+      (praca ? '<div class="row"><div class="g">Praca</div><b>' + godz(praca) + '</b></div>' : '') +
+      (caly ? '<div class="row"><div class="g">Od wyjazdu do powrotu</div><b>' + godz(caly) + '</b></div>' : '') + pr + '</div>';
+  }
+  function odswGodz() {
+    document.querySelectorAll('[data-g]').forEach(e => { e.textContent = ileTxt(e.dataset.g); });
+    const e = document.getElementById('nsSuma'); if (e) e.innerHTML = sumaDnia();
+  }
+  window.nsKasa = () => { S.kasa = S.kasa === S.data ? '' : S.data; odswGodz(); };
+
   const fKm = (p, l) => '<div><label>' + l + ' <em data-r="' + p + '">' + roznica(p) + '</em></label><div class="ns-t' + (wez(p) ? ' ma' : '') + '"><input class="as-in" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-p="' + p + '" value="' + esc(wez(p) || '') + '" oninput="nsKm(this)">' +
     (/^kroki/.test(p) ? '<button class="ns-e" data-e="' + p + '" onclick="nsPrzyjmij(\'' + p + '\')"' + (SZ[p] ? '' : ' hidden') + '>≈ ' + (SZ[p] || '') + '</button>' : '') + krzyzyk(p) + '</div></div>';
   const fTxt = (p, l, ph) => '<div><label>' + l + '</label><div class="ns-t' + (maTxt(wez(p)) ? ' ma' : '') + '"><input class="as-in" autocomplete="off" data-p="' + p + '" placeholder="' + esc(ph || '') + '" value="' + esc(wez(p) || '') + '" oninput="nsTxt(this)">' + krzyzyk(p) + '</div></div>';
@@ -418,6 +445,7 @@
       '<div class="card ns-k"><div class="ns-h"><b>Powrót do domu</b></div><div class="nt-2">' + fCzas('powrot.wyjazd', 'Wyjazd') + fCzas('powrot.czas', 'W domu') + '</div>' +
       '<div class="nt-2">' + fKm('powrot.km', 'Licznik') + fTxt('uw', 'Notatka', '') + '</div></div>' +
       z.pryw.map(prywatny).join('') + (prJest() ? '<button class="btn2 ns-prd" onclick="nsPrDodaj()">' + I('plus', 1) + 'Wyjazd prywatny</button>' : '') +
+      '<div id="nsSuma">' + sumaDnia() + '</div>' +
       '<button class="btn ns-zap" id="nsZap" onclick="nsZapisz()"' + (S.wysyla || z.wys || pusty(z) ? ' disabled' : '') + '>' + przycisk() + '</button>' +
       '<button class="ns-dod ns-kosz" id="nsKosz" onpointerdown="nsKoszStart(this,event)" onpointerup="nsKoszStop()" onpointercancel="nsKoszStop()" onpointerleave="nsKoszStop()" oncontextmenu="return false"' + (jestSzkic() ? '' : ' style="display:none"') + '>' + koszTxt() + '</button>' +
       '<div class="note" style="text-align:center;margin:8px 0 18px">Zajazd: kilometry liczą się do premii, godziny tylko po zaznaczeniu. Poza premią są tylko wyjazdy prywatne.</div>' +
