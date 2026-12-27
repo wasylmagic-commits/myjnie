@@ -38,7 +38,7 @@
 
   /* ---------- dane dnia ---------- */
   const srv = () => S.srv || (S.srv = js('przejazdyCache', { dni: [], ost: null }));
-  const pusty = z => !(z.kroki || []).length && !(z.pryw || []).length && !(z.dom && z.dom.czas) && !(z.powrot && (z.powrot.czas || z.powrot.km)) && !z.uw;
+  const pusty = z => !(z.kroki || []).length && !(z.pryw || []).length && !(z.dom && (z.dom.czas || (z.dom.km && !z.domAuto))) && !(z.powrot && (z.powrot.czas || z.powrot.km)) && !z.uw;
   function maxKm(z) {
     const l = [z.dom, z.powrot].concat(z.kroki || []).map(x => kmN(x && x.km)).filter(x => x != null), b = z.powrot && kmN(z.powrot.km) != null ? kmN(z.powrot.km) : l.length ? Math.max.apply(null, l) : null;
     const q = (z.pryw || []).map(x => kmN(x.km1) || kmN(x.km0)).concat(b).filter(x => x != null);   // wyjazd prywatny wieczorem = jutro rano większy licznik
@@ -54,7 +54,7 @@
     if (o && o.data < iso && (!k || o.data > k)) return o.km;
     return k ? maxKm(m[k]) : null;
   }
-  const nowy = iso => { const k = kmPrzed(iso); return { data: iso, dom: { czas: '', km: k == null ? '' : String(k) }, domAuto: 1, kroki: [], powrot: { wyjazd: '', czas: '', km: '' }, uw: '' }; };
+  const nowy = iso => { const k = kmPrzed(iso); return { data: iso, od0: 1, dom: { czas: '', km: k == null ? '' : String(k) }, domAuto: 1, kroki: [], powrot: { wyjazd: '', czas: '', km: '' }, uw: '' }; };
   function wczytaj(iso) {
     const sz = szkice()[iso], s = (srv().dni || []).find(z => z.data === iso);
     S.data = iso; S.sug = -1; S.mimo = '';
@@ -63,11 +63,101 @@
   }
   function schowaj() {   // szkic do telefonu; pustych i starych wysłanych nie trzymam
     const m = szkice(), stare = plus(dzisIso(), -40);
-    if (pusty(S.z)) delete m[S.data]; else m[S.data] = S.z;
+    if (pusty(S.z)) { if (m[S.data] && !m[S.data].wys) znacznik(S.data, 0); delete m[S.data]; } else { m[S.data] = S.z; bezZnacznika(S.data); }
     Object.keys(m).forEach(k => { if (m[k].wys && k < stare) delete m[k]; });
-    LS.set('notesDni', JSON.stringify(m));
+    zapiszSzkice(m);
   }
-  function zmiana() { S.z.wys = 0; delete S.z.rid; S.mimo = ''; schowaj(); stopka(); }
+  // zapis do telefonu ze sprawdzeniem: pełna pamięć nie może przejść po cichu
+  function zapiszSzkice(m) {
+    const t = JSON.stringify(m); LS.set('notesDni', t);
+    if (LS.get('notesDni') !== t) { try { localStorage.removeItem('przejazdyCache'); } catch (e) {} LS.set('notesDni', t); }
+    const zle = LS.get('notesDni') !== t; if (zle && !S.zle) toast('⚠️ Pamięć telefonu pełna – szkic nie zapisał się w telefonie'); S.zle = zle;
+  }
+  function zmiana() { S.z.wys = 0; delete S.z.rid; S.z.ts = Date.now(); S.z.nw = 1; S.mimo = ''; schowaj(); stopka(); zaChwile(); }
+
+  /* ---------- szkic w chmurze (api=szkic, ZzzNotatnikSzkic.gs): ten sam dzień w telefonie i na tablecie ----------
+   * W telefonie zapis jest natychmiast; do chmury idzie po 1,5 s i przy chowaniu aplikacji. Nowszy (ts) wygrywa.
+   * „notesUsun” = znaczniki: szkic usunięty albo dzień zapisany, żeby drugie urządzenie nie trzymało starego. */
+  const chmura = () => typeof D !== 'undefined' && !!D && Array.isArray(D.funkcje) && D.funkcje.indexOf('notatnikSzkic') >= 0;
+  const usuniete = () => js('notesUsun', {});
+  function znacznik(data, zap) { const u = usuniete(); u[data] = { ts: Date.now(), zap: zap }; LS.set('notesUsun', JSON.stringify(u)); zaChwile(); }
+  function bezZnacznika(data) { const u = usuniete(); if (u[data]) { delete u[data]; LS.set('notesUsun', JSON.stringify(u)); } }
+  function zaChwile() { clearTimeout(S.chT); S.chT = setTimeout(wyslij, 1500); }
+  let WDRODZE = {};
+  // w chmurze leży sam dzień, bez znaczników tego urządzenia
+  const czysty = z => { const c = Object.assign({}, z); ['nw', 'od0', 'rid'].forEach(k => delete c[k]); return JSON.stringify(c); };
+  function wyslij() {
+    clearTimeout(S.chT);
+    if (!chmura()) return Promise.resolve();
+    const m = szkice(), u = usuniete(), l = [];
+    Object.keys(m).forEach(d => { if (m[d].nw && !m[d].wys) l.push(jeden(d, m[d].ts, { akcja: 'zapisz', data: d, ts: m[d].ts, s: czysty(m[d]), od0: m[d].od0 ? 1 : 0 })); });
+    Object.keys(u).forEach(d => l.push(jeden(d, u[d].ts, { akcja: 'usun', data: d, ts: u[d].ts, zap: u[d].zap ? 1 : 0 })));
+    return Promise.all(l);
+  }
+  function jeden(data, ts, par) {
+    const kl = data + '|' + ts + '|' + par.akcja; if (WDRODZE[kl]) return WDRODZE[kl];
+    return (WDRODZE[kl] = api('szkic', par).then(j => {
+      delete WDRODZE[kl];
+      const w = j.wynik || {}, m = szkice(), u = usuniete();
+      if (par.akcja === 'usun') { if (u[data] && u[data].ts === ts) { delete u[data]; LS.set('notesUsun', JSON.stringify(u)); } }
+      else if (m[data] && m[data].ts === ts && !w.nowszy) { delete m[data].nw; delete m[data].od0; zapiszSzkice(m); if (S.data === data && S.z && S.z.ts === ts) { delete S.z.nw; delete S.z.od0; } }
+      if (w.nowszy) przyjmij([w.nowszy]);
+      if (TAB === 'notes') stopka();
+    }).catch(() => { delete WDRODZE[kl]; }));
+  }
+  // oba urządzenia zaczęły ten sam dzień: nic nie ginie – wpisane tutaj pola i miejsca dokładam do tego z chmury
+  function polacz(tu, tam) {
+    const x = JSON.parse(JSON.stringify(tam));
+    x.dom = x.dom || {}; x.powrot = x.powrot || {}; x.kroki = x.kroki || []; x.pryw = x.pryw || [];
+    if (tu.dom.czas) x.dom.czas = tu.dom.czas;
+    if (tu.dom.km && !tu.domAuto) { x.dom.km = tu.dom.km; x.domAuto = 0; }
+    ['wyjazd', 'czas', 'km'].forEach(k => { if (tu.powrot[k]) x.powrot[k] = tu.powrot[k]; });
+    if (tu.uw) x.uw = tu.uw;
+    ['kroki', 'pryw'].forEach(t => (tu[t] || []).forEach(k => { const i = x[t].findIndex(y => y.id === k.id); if (i < 0) x[t].push(k); else x[t][i] = k; }));
+    x.ts = Date.now(); x.nw = 1; x.wys = 0; delete x.od0; delete x.rid;
+    return x;
+  }
+  function przyjmij(lista) {
+    const m = szkice(), u = usuniete(); let zm = false;
+    lista.forEach(s => {
+      const d = s.data, tu = m[d], pisze = S.data === d && TAB === 'notes' && window.piszeTeraz && piszeTeraz();
+      if (pisze || (u[d] && u[d].ts >= s.ts)) return;   // w trakcie pisania nie podmieniam – następnym razem
+      if (!s.z) {
+        if (tu && !tu.wys && (tu.ts || 0) <= s.ts) { delete m[d]; zm = true; }
+        else if (tu && tu.wys && s.zap && (tu.ts || 0) < s.ts) { delete m[d]; zm = true; }
+        if (s.zap) S.pob = 0;
+        return;
+      }
+      if (tu && tu.od0 && !tu.wys && !pusty(tu)) { m[d] = polacz(tu, s.z); bezZnacznika(d); zm = true; zaChwile(); }
+      else if (!tu || (tu.ts || 0) < s.ts) { const x = JSON.parse(JSON.stringify(s.z)); x.ts = s.ts; x.wys = 0; delete x.nw; delete x.od0; delete x.rid; m[d] = x; zm = true; }
+    });
+    if (!zm) return;
+    zapiszSzkice(m);
+    if (S.z && !(TAB === 'notes' && window.piszeTeraz && piszeTeraz())) { const przed = JSON.stringify(S.z); wczytaj(S.data); if (JSON.stringify(S.z) === przed) return; }
+    if (TAB === 'notes' || TAB === 'dzis') renderTlo(false);
+  }
+  function synchro(zawsze) {
+    if (!chmura() || (!zawsze && Date.now() - (S.syn || 0) < 20000)) return Promise.resolve();
+    S.syn = Date.now();
+    return wyslij().then(() => api('szkic', { akcja: 'lista' })).then(j => { przyjmij((j.wynik || {}).szkice || []); swieze(); }).catch(() => { S.syn = 0; });
+  }
+  // chowanie / zamykanie aplikacji: dopisz otwarte pola godzin, zapisz i od razu wyślij
+  function schowanie() {
+    if (TAB === 'notes' && S.z) {
+      document.querySelectorAll('#main input[type=time][data-p]').forEach(e => { const v = kw(e.value); if (v && v !== (wez(e.dataset.p) || '')) czas(e.dataset.p, v); });
+      LS.set('notesTu', S.data + '|' + Date.now());
+    } else LS.set('notesTu', '');
+    if (TAB === 'notes' && document.activeElement && document.activeElement.blur) document.activeElement.blur();   // inaczej po powrocie pole „w pisaniu” blokuje nowsze dane z drugiego urządzenia
+    wyslij();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') schowanie(); else synchro(true); });
+  window.addEventListener('pagehide', schowanie);
+  window.addEventListener('online', () => synchro(true));
+  // po ponownym otwarciu aplikacji wracam do Dziennika na ten sam dzień (do 12 godzin)
+  window.addEventListener('DOMContentLoaded', () => {
+    const t = LS.get('notesTu').split('|');
+    if (t[0] && Date.now() - (+t[1] || 0) < 12 * 3600000 && notesJest()) { wczytaj(t[0]); TAB = 'notes'; render(); }
+  });
 
   // świeże dni z serwera w tle; otwarty dzień podmieniam tylko, gdy nikt w nim nic nie zmienił
   function pobierz(od, doo) {
@@ -90,7 +180,7 @@
     }).catch(() => { S.pob = 0; });
   }
 
-  window.notesOtworz = function (iso) { if (iso) { wczytaj(iso); } else if (!S.z || pusty(S.z) || S.z.wys) wczytaj(dzisIso()); go('notes'); };
+  window.notesOtworz = function (iso) { if (iso) { wczytaj(iso); } else if (!S.z || pusty(S.z) || S.z.wys) wczytaj(dzisIso()); go('notes'); synchro(true); };
   window.nsDzien = n => { wczytaj(plus(S.data, n)); rys(1); };
   window.nsData = v => { if (/^\d{4}-\d\d-\d\d$/.test(v)) { wczytaj(v); rys(1); } };
   function rys(gora) { const y = window.scrollY; ANIM = false; render(); window.scrollTo(0, gora ? 0 : y); }
@@ -285,7 +375,7 @@
       '<div class="note" id="nsPl' + i + '">' + prOpis(q) + '</div></div>';
   }
   const rodzaje = k => { const m = window.miejscaMoje ? miejscaMoje().map(x => x.n) : [], w = RODZ.slice(0, 4).filter(r => !m.some(x => pl(x) === pl(r))); return m.concat(w, k.rodz && m.concat(w).indexOf(k.rodz) < 0 && k.rodz !== 'Inne' ? [k.rodz] : [], ['Inne']); };
-  const stan = () => S.wysyla ? 'zapisuję…' : S.z.wys ? 'zapisany w systemie' : pusty(S.z) ? 'pusty' : 'szkic w telefonie';
+  const stan = () => S.wysyla ? 'zapisuję…' : S.z.wys ? 'zapisany w systemie' : pusty(S.z) ? 'pusty' : S.zle ? '⚠️ nie zapisano w telefonie' : chmura() && !S.z.nw && S.z.ts ? 'szkic w chmurze' : 'szkic w telefonie';
   const przycisk = () => (S.wysyla ? 'Zapisuję…' : I('check', 1) + (S.mimo ? 'Mimo to zapisz' : S.z.wys ? 'Zapisany' : 'Zapisz dzień'));
   function stopka() { const s = document.getElementById('nsStan'), b = document.getElementById('nsZap'); if (s) s.textContent = stan(); if (b) { b.innerHTML = przycisk(); b.disabled = S.wysyla || !!S.z.wys || pusty(S.z); } const u = document.getElementById('nsKosz'); if (u) { u.style.display = jestSzkic() ? '' : 'none'; u.innerHTML = koszTxt(); } }
   // szkic dnia można wyrzucić; dzień już zapisany w systemie wraca wtedy do zapisanej wersji
@@ -306,15 +396,16 @@
   window.nsKoszStop = () => { if (!trzym) return; clearTimeout(trzym.t); trzym.b.classList.remove('trzyma'); document.removeEventListener('pointermove', trzym.ruch, true); trzym = null; };
   window.nsSzkicUsun = () => {
     if (!jestSzkic()) return;
-    const data = S.data, z = S.z, zapis = f => { const m = szkice(); f(m); LS.set('notesDni', JSON.stringify(m)); if (S.data === data) { wczytaj(data); if (TAB === 'notes') rys(1); } };
+    const data = S.data, z = S.z, zapis = f => { const m = szkice(); f(m); zapiszSzkice(m); if (S.data === data) { wczytaj(data); if (TAB === 'notes') rys(1); } };
     const t = naSrv() ? 'Wróciła zapisana wersja dnia' : 'Szkic usunięty';
-    zapis(m => { delete m[data]; });
-    toastAkcja(t, 'Cofnij', () => zapis(m => { m[data] = z; }));
+    zapis(m => { delete m[data]; }); znacznik(data, 0);
+    toastAkcja(t, 'Cofnij', () => { z.ts = Date.now(); z.nw = 1; bezZnacznika(data); zapis(m => { m[data] = z; }); zaChwile(); });
   };
 
   function widok() {
     if (!S.z) wczytaj(dzisIso());
-    setTimeout(swieze, 50); setTimeout(odswKm, 0); szacuj();
+    setTimeout(swieze, 50); setTimeout(odswKm, 0); setTimeout(synchro, 100); szacuj();
+    LS.set('notesTu', S.data + '|' + Date.now());
     const z = S.z, jutro = S.data >= dzisIso();
     return '<div class="phead"><button class="ib" aria-label="Wróć" onclick="go(\'dzis\')">' + I('back') + '</button><div><b>Dziennik</b><span id="nsStan">' + stan() + '</span></div>' +
       '<button class="btn2 ns-prz" onclick="go(\'przejazdy\')">' + I('route', 1) + 'Przejazdy</button></div>' +
@@ -377,7 +468,7 @@
     if (!notesJest()) return wkrotce('Dziennik');
     z.rid = z.rid || uid();   // ten sam rid przy powtórce po zerwanym zasięgu – serwer nie zapisze dnia drugi raz
     schowaj();
-    const w = JSON.parse(JSON.stringify(z)), data = S.data, rid = z.rid; ['wys', 'rid', 'domAuto'].forEach(k => delete w[k]); if (!w.pryw.length) delete w.pryw; else w.pryw.forEach(q => { if (!q.l100 && spal()) q.l100 = Math.round(spal() * 100) / 100; });
+    const w = JSON.parse(JSON.stringify(z)), data = S.data, rid = z.rid; ['wys', 'rid', 'domAuto', 'ts', 'nw', 'od0'].forEach(k => delete w[k]); if (!w.pryw.length) delete w.pryw; else w.pryw.forEach(q => { if (!q.l100 && spal()) q.l100 = Math.round(spal() * 100) / 100; });
     w.kroki.forEach(k => { if (k.t === 'praca') Object.assign(k, miejsceZ(k)); });
     const doBota = Object.assign({}, w, { kroki: w.kroki.map(zajDoBota) }), wPremii = z => ((z || {}).kroki || []).some(k => k.t === 'praca' || k.prem), byloWPremii = wPremii(srv().dni.find(x => x.data === data));
     S.wysyla = true; stopka();
@@ -386,7 +477,7 @@
       if (r.bledy) { stopka(); return toast(r.bledy[0]); }
       if (!r.zapisane) throw new Error('serwer nie potwierdził zapisu');
       const m = szkice();
-      if (m[data] && m[data].rid === rid) { m[data].wys = 1; LS.set('notesDni', JSON.stringify(m)); if (S.data === data) S.z = m[data]; }
+      if (m[data] && m[data].rid === rid) { m[data].wys = 1; delete m[data].nw; delete m[data].od0; zapiszSzkice(m); znacznik(data, 1); m[data].ts = usuniete()[data].ts; zapiszSzkice(m); if (S.data === data) S.z = m[data]; }
       const c = srv(); c.dni = c.dni.filter(x => x.data !== data).concat(w).sort((a, x) => a.data < x.data ? -1 : 1);
       const k = maxKm(w); if (k != null && (!c.ost || data >= c.ost.data)) c.ost = { data: data, km: k };
       LS.set('przejazdyCache', JSON.stringify(c));
@@ -401,6 +492,7 @@
   // 25.12.2026: przyciski na samej górze ekranu Dziś (nad kolumną), a w karcie niżej tylko to, co czeka
   window.notesGora = function () {
     if (!notesJest()) return '';
+    setTimeout(synchro, 100);
     const m = szkice(), dz = dzisIso(), z = m[dz], stare = Object.keys(m).filter(k => k < dz && !m[k].wys && !pusty(m[k])).sort(), n = z ? (z.kroki || []).length : 0;
     const st = z && z.wys ? 'dzień zapisany' : z && !pusty(z) ? 'szkic: ' + (!n && (z.pryw || []).length ? 'wyjazd prywatny' : n ? n + (n === 1 ? ' miejsce' : n < 5 ? ' miejsca' : ' miejsc') : 'wyjazd') : '';
     return '<div class="ns-2 ns-2k"><button class="btn" onclick="notesOtworz(\'' + dz + '\')">' + I('pen', 1) + '<span>Dziennik' + (st ? '<small>' + st + '</small>' : '') + '</span></button><button class="btn2" onclick="go(\'przejazdy\')">' + I('route', 1) + 'Przejazdy</button></div>' +
