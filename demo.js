@@ -127,6 +127,10 @@
   S.obce.push({ d: iso(rob(14)), firma: 'Orlen SP 1466', kto: 'Kowalski Marek', nr: 'SZL/2026/10/00811', p: 0, opis: 'Wymieniono uszkodzoną dyszę wodną.', zal: '' });
   S.obce.push({ d: iso(rob(11)), firma: 'Orlen SP 1149', kto: 'Nowak Piotr', nr: 'SZL/2026/10/00840', p: 0, opis: 'Kontrola portalu po zgłoszeniu zatrzymań.', zal: 'Sprawdzić uszczelnienie wejścia kabla do szafy' });
 
+  // 28.12.2026: pliki przy pracach (plikiprac.js) – dwie najstarsze prace celowo bez raportu
+  S.pliki = S.prace.filter(p => p.status === 'gotowe').slice(2).map((p, i) => ({ d: p.d, m: p.firma, nr: p.nr, r: 'raport', n: p.d + '_' + p.nr.replace(/\//g, '-') + '.pdf', id: 'demo-r' + i, t: p.d, z: 0 }))
+    .concat(S.prace.filter(p => p.p).map((p, i) => ({ d: p.d, m: p.firma, nr: '', r: 'przeglad', n: p.d + '_przeglad.pdf', id: 'demo-p' + i, t: p.d, z: 0 })));
+
   // ogony: [id, dni temu, myjnia, typ, opis, części, status, termin(dni)]
   [[1, 12, 'Orlen SP 0422', 'do zrobienia', 'Wymienić uszczelkę dyszy wahadłowej – widoczny wyciek', '', 'otwarty', 4],
    [2, 10, 'Orlen SP 1467', 'do zrobienia', 'Sprawdzić luz w prowadnicach szczotki dachowej', '', 'otwarty', null],
@@ -400,6 +404,9 @@
         else return { ok: false, blad: 'Nieznana akcja' };
         w.zm = body.zm; return { ok: true, wynik: { zapisano: true, kod: kod, o: w.o, f: w.f, zm: w.zm } };
       }
+      case 'mgPlikiSpis': return { ok: true, wynik: S.pliki };
+      case 'mgPlikUsun': S.pliki = S.pliki.filter(x => x.id !== p.id); return { ok: true, wynik: true };
+      case 'plikPracy': { const x = { d: body.d, m: body.n, nr: body.typ === 'przeglad' ? '' : body.nr, r: body.typ, n: body.nazwa, id: 'demo-n' + S.pliki.length, t: new Date().toISOString(), z: 1 }; S.pliki.push(x); return { ok: true, wynik: x }; }
       case 'pdf': return { ok: true, wynik: 'ok' };
       case 'asystent': { try { return { ok: true, wynik: asystent(body) }; } catch (e) { return { ok: false, blad: e.message }; } }
       default: return { ok: false, blad: 'Nieznana akcja (demo): ' + api };
